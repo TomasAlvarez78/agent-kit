@@ -28,7 +28,7 @@
 
 - [x] 6.1 Add the pack's `workflow.json` and `hooks.mjs`, translated field by field from its policy and stamp library. Verify that the kit's loader accepts it and resolves every lane
 - [x] 6.2 Add the sync script and the copy check test, sync the engine, and replace the pack's engine scripts with thin CLIs at today's paths. Verify that the pack's test suite passes with no test changed
-- [ ] 6.3 Compare the output of every command, old engine against new, on a scratch repository, and record the result. Verify that any difference is listed and agreed with the user before the next step
+- [x] 6.3 Compare the output of every command, old engine against new, on a scratch repository, and record the result. Verify that any difference is listed and agreed with the user before the next step
 
 ## 7. Docs
 
