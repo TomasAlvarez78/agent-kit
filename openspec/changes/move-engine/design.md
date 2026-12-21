@@ -76,9 +76,10 @@ A test of the pack fails when the copy differs from what that commit had.
   `findings`. A `fail` passes only when every `blocker` finding has a live exception.
 - The stamp hashes the files in the agent's scope (`evidenceScopes`). The version is masked with the hook, except for
   the agents in `versionSensitive`.
-- **History:** `write` moves the previous `<agent>.json` and `.md` into `history/` before writing the new one, named
-  `<agent>.<generatedAt with ":" and "." replaced by "-">[.<n>].json|md`, adding a counter when the name is taken.
-  `verify` reads only the top folder, as before.
+- **History:** `write` moves the previous `<agent>.json` into `history/` before writing the new one, and copies the
+  `.md` as it stands (an agent may write its new `.md` before calling `write`, so moving it would lose that). Both are
+  named `<agent>.<generatedAt with ":" and "." replaced by "-">[.<n>].json|md`, adding a counter when the name is
+  taken. `verify` doesn't read `history/`.
 - **Per task:** evidence of a per-task group's phases goes in `runs/<change>/task-<id>/` (`evidence write --task`),
   so a task never reuses another task's evidence. Evidence of other phases stays in `runs/<change>/`. Once a later
   task starts, an earlier task's evidence is superseded (every task folder counts, whether or not the task is checked

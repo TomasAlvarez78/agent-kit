@@ -11,7 +11,7 @@
 
 ## 3. Evidence
 
-- [ ] 3.1 Add `engine/stamp.mjs` (scopes, hashes with the hook, freshness, differs from base) and `engine/evidence.mjs` with `bin/evidence.mjs` and the made-up pack's evidence CLI (stamp, write with history, verify). Verify with `test/engine/evidence.test.js`
+- [x] 3.1 Add `engine/stamp.mjs` (scopes, hashes with the hook, freshness, differs from base) and `engine/evidence.mjs` with `bin/evidence.mjs` and the made-up pack's evidence CLI (stamp, write with history, verify). Verify with `test/engine/evidence.test.js`
 
 ## 4. The state machine
 

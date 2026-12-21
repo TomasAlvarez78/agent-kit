@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadWorkflow, WorkflowError } from '../lib/workflow.mjs';
+import { messages } from './messages.mjs';
 
 const readJson = (file) => {
   try {
@@ -95,7 +96,7 @@ export async function loadContext({ workflow, project = process.cwd() }) {
   const expand = (pattern, { changeId = '' } = {}) =>
     pattern.replace(/\{([A-Za-z0-9_-]+)\}/g, (all, name) => (name === 'changeId' ? changeId : Object.hasOwn(wf.paths, name) ? wf.paths[name] : all));
 
-  return { wf, project, stateDir, flowFile, packDir, overridden, profile, normalizeVersion, expand };
+  return { wf, project, stateDir, flowFile, packDir, overridden, profile, normalizeVersion, expand, t: messages(wf.language) };
 }
 
 function withSource(source, load) {
