@@ -61,7 +61,7 @@ must need nothing else from a pack besides this file and the pack's agents.
   },
   "returns": { "checks": "code", "audit": "code", "approve-merge": "each-task", "approve-proposal": "propose" },
   "close": {
-    "agent": "planner", "mode": "archive", "exceptLanes": [],
+    "agent": "planner", "mode": "archive",
     "check": { "exists": ["openspec/changes/archive/*-{changeId}"], "absent": ["openspec/changes/{changeId}"] }
   }
 }

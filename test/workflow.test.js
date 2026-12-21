@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadWorkflow, WorkflowError } from '../lib/workflow.mjs';
+import { loadWorkflow, resolve, WorkflowError } from '../lib/workflow.mjs';
 
 const agent = (id, extra = {}) => ({ id, name: id, type: 'agent', agent: `${id}-agent`, ...extra });
 const gate = (id, extra = {}) => ({ id, name: id, type: 'gate', ...extra });
@@ -170,4 +170,135 @@ test('agy: settings', () => {
 
 test("agy: args can't be changed", () => {
   hasError(errorsOf(minimal({ auditor: 'agy', audit: { args: [] } })), '`audit`', 'unknown');
+});
+
+// A per-task flow shaped like design.md's example.
+const taskFlow = (extra = {}) => ({
+  version: 1,
+  name: 'demo',
+  unit: 'task',
+  tests: 'first',
+  auditor: 'agy',
+  checks: ['npm test'],
+  phases: [
+    agent('propose', { when: { sdd: 'openspec' } }),
+    gate('approve-proposal', { when: { sdd: 'openspec' }, summaryOf: ['propose'] }),
+    { id: 'each-task', name: 'Each task', type: 'per-task', phases: [
+      agent('test', { role: 'test', when: { tests: 'first' } }),
+      agent('code', { role: 'code' }),
+      { id: 'checks', name: 'Checks', type: 'check' },
+      { id: 'audit', name: 'Audit', type: 'agent', agent: '{auditor}' },
+    ] },
+    gate('approve-merge', { summaryOf: ['each-task', 'propose'] }),
+  ],
+  lanes: { change: {}, fix: { phases: ['approve-merge', 'each-task'] } },
+  ...extra,
+});
+const ids = (phases) => phases.map((p) => p.id);
+const groupIn = (flow) => flow.phases.find((p) => p.type === 'per-task');
+
+test('when: no SDD', () => {
+  const flow = resolve(loadWorkflow(taskFlow({ unit: 'change', sdd: 'none' })), 'change');
+  assert.deepEqual(ids(flow.phases), ['each-task', 'approve-merge']);
+});
+
+test('when: auditor replaced', () => {
+  const audit = groupIn(resolve(loadWorkflow(taskFlow()), 'change')).phases.at(-1);
+  assert.equal(audit.agent, 'agy');
+  assert.deepEqual(audit.evidence, ['agy']);
+});
+
+test('when: no auditor', () => {
+  const flow = resolve(loadWorkflow(taskFlow({ auditor: 'none' })), 'change');
+  assert.deepEqual(ids(groupIn(flow).phases), ['test', 'code', 'checks']);
+});
+
+test('resolve: shape of a lane', () => {
+  const flow = resolve(loadWorkflow(taskFlow()), 'fix');
+  assert.deepEqual(Object.keys(flow).sort(), ['close', 'lane', 'phases', 'returns']);
+  assert.equal(flow.lane, 'fix');
+  assert.equal(flow.close, null);
+});
+
+test('when: a value that matches none is dropped, inside groups too', () => {
+  const flow = resolve(loadWorkflow(taskFlow({ tests: 'after' })), 'change');
+  assert.deepEqual(ids(groupIn(flow).phases), ['code', 'checks', 'audit']);
+});
+
+test('when: any of several values', () => {
+  for (const tests of ['first', 'after']) {
+    const wf = loadWorkflow(minimal({ tests, phases: [agent('draft', { when: { tests: ['first', 'after'] } })] }));
+    assert.deepEqual(ids(resolve(wf, 'default').phases), ['draft']);
+  }
+});
+
+test('lanes: short lane', () => {
+  assert.deepEqual(ids(resolve(loadWorkflow(taskFlow()), 'fix').phases), ['each-task', 'approve-merge']);
+  assert.deepEqual(ids(resolve(loadWorkflow(taskFlow()), 'change').phases), ['propose', 'approve-proposal', 'each-task', 'approve-merge']);
+});
+
+test('lanes: phase inside a group', () => {
+  hasError(errorsOf(taskFlow({ lanes: { fix: { phases: ['code'] } } })), 'lane "fix"', '"code"', 'name the group');
+});
+
+test('lanes: empty lanes', () => {
+  hasError(errorsOf(minimal({ lanes: {} })), '`lanes`');
+  hasError(errorsOf(minimal({ lanes: { fast: { phases: [] } } })), 'lane "fast"');
+  hasError(errorsOf(minimal({ lanes: { fast: { phases: 123 } } })), 'lane "fast"');
+  hasError(errorsOf(minimal({ lanes: { fast: 'all' } })), 'lane "fast"');
+  hasError(errorsOf(minimal({ lanes: { fast: { phase: ['draft'] } } })), 'lane "fast"', '"phase"');
+});
+
+test('lanes: unknown lane', () => {
+  const wf = loadWorkflow(taskFlow());
+  assert.throws(() => resolve(wf, 'hotfix'), (e) => e instanceof WorkflowError && /"hotfix".*change, fix/.test(e.message));
+});
+
+test('close: excepted lane', () => {
+  const close = { agent: 'planner', mode: 'archive', exceptLanes: ['fix'], check: { absent: ['openspec/changes/{changeId}'] } };
+  const wf = loadWorkflow(taskFlow({ close }));
+  assert.equal(resolve(wf, 'fix').close, null);
+  assert.deepEqual(resolve(wf, 'change').close, close);
+});
+
+test('close: unknown excepted lane', () => {
+  hasError(errorsOf(taskFlow({ close: { agent: 'planner', exceptLanes: ['hotfix'] } })), '`close.exceptLanes`', '"hotfix"');
+});
+
+test('close: empty check', () => {
+  hasError(errorsOf(taskFlow({ close: { agent: 'planner', check: {} } })), '`close.check`');
+  hasError(errorsOf(taskFlow({ close: { agent: 'planner', check: { exists: [] } } })), '`close.check');
+  hasError(errorsOf(taskFlow({ close: { mode: 'archive' } })), '`close.agent`');
+  hasError(errorsOf(taskFlow({ close: { agent: 'planner', when: {} } })), '`close`', '"when"');
+});
+
+test('summary: dropped phase', () => {
+  const wf = loadWorkflow(taskFlow());
+  assert.deepEqual(resolve(wf, 'fix').phases.at(-1).summaryOf, ['each-task']);
+  assert.deepEqual(resolve(wf, 'change').phases.at(-1).summaryOf, ['each-task', 'propose']);
+});
+
+test('per task: no group', () => {
+  hasError(errorsOf(minimal({ unit: 'task' })), 'exactly one per-task phase');
+});
+
+test('per task: two groups', () => {
+  const group = (id) => ({ id, name: id, type: 'per-task', phases: [agent(`${id}-code`)] });
+  hasError(errorsOf(minimal({ unit: 'task', phases: [group('a'), group('b')] })), 'exactly one per-task phase');
+});
+
+test('per task: group with a condition', () => {
+  const phases = [{ id: 'each', name: 'Each', type: 'per-task', when: { tests: 'first' }, phases: [agent('code')] }];
+  hasError(errorsOf(minimal({ unit: 'task', phases })), 'phase "each"', '`when`');
+});
+
+test('per task: a lane may leave the group out', () => {
+  const wf = loadWorkflow(taskFlow({ lanes: { change: {}, review: { phases: ['propose', 'approve-proposal'] } } }));
+  assert.deepEqual(ids(resolve(wf, 'review').phases), ['propose', 'approve-proposal']);
+});
+
+test('per task: group left empty', () => {
+  const phases = [agent('draft'), { id: 'each', name: 'Each', type: 'per-task', phases: [{ id: 'audit', name: 'Audit', type: 'agent', agent: '{auditor}' }] }];
+  hasError(errorsOf(minimal({ unit: 'task', phases })), 'lane "default"', '"each"', 'no phases left');
+  assert.deepEqual(ids(resolve(loadWorkflow(minimal({ phases })), 'default').phases), ['draft']);
 });

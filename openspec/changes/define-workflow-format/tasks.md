@@ -8,7 +8,7 @@
 
 ## 2. Resolving a flow
 
-- [ ] 2.1 Add `resolve(workflow, lane)` returning `{ lane, phases, returns, close }`: lanes of top-level ids, `when` and `{auditor}` inside groups too, empty groups dropped, `summaryOf` without dropped phases, `close` null for excepted lanes, one `per-task` phase with `unit: "task"`; loading resolves every lane. Verify with the "when", "lanes", "close", "summary" and "per task" tests
+- [x] 2.1 Add `resolve(workflow, lane)` returning `{ lane, phases, returns, close }`: lanes of top-level ids, `when` and `{auditor}` inside groups too, empty groups dropped, `summaryOf` without dropped phases, `close` null for excepted lanes, one `per-task` phase with `unit: "task"`; loading resolves every lane. Verify with the "when", "lanes", "close", "summary" and "per task" tests
 - [ ] 2.2 Check each lane when loading: `returns` resolved to the nearest kept phase, only backwards and within group boundaries; `tests: "first"` has a test phase before the code; with `sdd: "none"`, no `openspec/` paths and no `unit: "task"`. Verify with the "returns", "tests first" and "no SDD" tests
 
 ## 3. Small rules for the engine
