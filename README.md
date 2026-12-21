@@ -55,6 +55,60 @@ console.log(resolve(wf, 'fix').phases.map((p) => p.id)); // [ 'each-task', 'appr
 `loadWorkflow` throws a `WorkflowError` whose `errors` list every mistake in the file. `lib/tasks.mjs` reads a
 change's `tasks.md`, with each task's test exception.
 
+## The engine
+
+`engine/` runs a flow in a project's git repository, with three commands:
+
+- `govern.mjs`, the state machine: `start`, `status`, `next`, `complete`, `approve`, `reject`, `lane`, `except`,
+  `scope`, `close` and `audit`. `next` says who runs next, with what inputs and what evidence to leave; `complete`
+  checks that evidence before the change moves on; only a person, by name, decides a gate.
+- `evidence.mjs`: `stamp`, `write` and `verify` the reports that agents leave. Each report is stamped with the files
+  its agent's work depends on (`evidenceScopes`), so a later change to those files makes it out of date.
+- `board.mjs`: where each change is. A web page (`--port`, `--open`), the terminal (`--terminal`, and `--once` to
+  print it once) or one HTML file (`--html <file>`). It only reads.
+
+Everything is kept in the repository, under the flow's `stateDir`: records in `governance/<id>.json` and evidence in
+`runs/<change>/`. The engine's messages follow the flow's `language` (`es` or `en`).
+
+`bin/` has each command for any flow, given with `--workflow`. In a git repository, on a branch named after the
+change, with `KIT` set to the kit's folder:
+
+```sh
+W="$KIT/examples/minimal.workflow.json"
+node "$KIT/bin/govern.mjs" --workflow "$W" start --title "First draft" --lane default
+node "$KIT/bin/govern.mjs" --workflow "$W" next
+echo '{ "status": "pass", "summary": "Wrote the draft", "findings": [] }' > ../report.json
+node "$KIT/bin/evidence.mjs" --workflow "$W" write --change first-draft --agent writer --file ../report.json
+node "$KIT/bin/govern.mjs" --workflow "$W" complete draft
+node "$KIT/bin/govern.mjs" --workflow "$W" approve approve --by alice
+node "$KIT/bin/board.mjs" --workflow "$W" --terminal --once
+```
+
+A flow without `lanes` has one lane, `default`.
+
+## A pack's commands
+
+A pack ships each command as a thin file next to its `workflow.json`, so whoever uses it never passes `--workflow`:
+
+```js
+// govern.mjs in the pack
+import { run } from './engine/govern.mjs';
+
+await run(process.argv.slice(2), { workflow: new URL('./workflow.json', import.meta.url) });
+```
+
+`test/fixtures/demo-pack/` is a made-up pack built this way, which the engine's tests use. A pack may also have a
+`hooks.mjs` (named by `hooks` in its flow) that exports `normalizeVersion(file, text, profile)`, which hides the version line of
+a file so that a version bump alone doesn't make evidence out of date, and a project may replace the pack's flow with
+its own `<stateDir>/workflow.json`.
+
+## Copying the engine into a pack
+
+A pack that is installed into other repositories can't depend on the kit's folder, so it keeps a copy of `engine/`
+and `lib/`. The pack's sync script copies them from the kit and writes the kit's commit in a header line of each
+copied file; a test of the pack fails when the copy differs from what that commit had. To update the engine in a pack,
+commit in the kit first, then run the pack's sync script and its tests.
+
 ## Tests
 
 Node 24, no dependencies:

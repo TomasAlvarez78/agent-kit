@@ -32,7 +32,7 @@
 
 ## 7. Docs
 
-- [ ] 7.1 Update `README.md`: the engine, the thin CLI of a pack, and syncing a copy. Verify that its commands run as written
+- [x] 7.1 Update `README.md`: the engine, the thin CLI of a pack, and syncing a copy. Verify that its commands run as written
 
 ## Workflow follow-up
 
