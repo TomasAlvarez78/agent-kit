@@ -1,0 +1,36 @@
+schema: spec-driven
+
+context: |
+  Language: English
+  All artifacts must be written in English.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  agent-kit is a shared orchestration engine with human gates, plus workflow packs. Each pack describes its flow in
+  workflow.json and is created from a template. AGENTS.md has the fixed rules that no pack can remove: no agent
+  approves a gate; no push, --force or reset --hard; no commits on protected branches; evidence is never deleted.
+
+  Node 24, ES modules, no dependencies, Windows, macOS and Linux.
+  Write plain, short English.
+  Run openspec with OPENSPEC_TELEMETRY=0, and never use openspec feedback.
+skillsScope: project
+
+rules:
+  specs:
+    - Write about what a pack author or a person at a gate sees and relies on, not about functions or files.
+    - One requirement per behaviour.
+    - Every scenario uses WHEN and THEN, and can be checked by a test.
+    - After each requirement's scenarios, a line "Tested by:" names the test file and test title that prove it, or says "No test yet".
+  proposal:
+    - State what is out of scope.
+    - Say whether it touches a fixed rule of AGENTS.md. A change may add rules, never remove one; the user decides first.
+  tasks:
+    - One task is one commit. A task that changes code has a test that fails without it.
+    - Tests never start real AI tools; they use stand-ins.
+
+operations:
+  apply:
+    guidance:
+      - After each task, npm test passes, then the task is committed and audited before the next one.
+  archive:
+    guidance:
+      - Archive only after the user approves, then check openspec validate --specs --strict.

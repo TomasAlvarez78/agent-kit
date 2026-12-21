@@ -1,0 +1,5 @@
+# workflow state and evidence (.agents/<pack>/); the OpenSpec skills folder is kept
+.agents/*
+!.agents/skills/
+*.local.*
+node_modules/
