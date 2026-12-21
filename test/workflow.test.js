@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { loadWorkflow, resolve, changeId, branchName, retryDecision, slug, WorkflowError } from '../lib/workflow.mjs';
 
 const agent = (id, extra = {}) => ({ id, name: id, type: 'agent', agent: `${id}-agent`, ...extra });
@@ -409,4 +411,19 @@ test('retries: within the limit', () => {
 test('retries: over the limit', () => {
   assert.equal(retryDecision(loadWorkflow(minimal()), 3), 'ask-person');
   assert.equal(retryDecision(loadWorkflow(minimal({ maxRetries: 0 })), 1), 'ask-person');
+});
+
+test('examples load', async () => {
+  const dir = join(import.meta.dirname, '..', 'examples');
+  const files = (await readdir(dir)).filter((f) => f.endsWith('.workflow.json'));
+  assert.deepEqual(files.sort(), ['kittmux.workflow.json', 'minimal.workflow.json']);
+  for (const f of files) {
+    const wf = loadWorkflow(await readFile(join(dir, f), 'utf8'));
+    for (const lane of Object.keys(wf.lanes)) assert.ok(resolve(wf, lane).phases.length > 0, `${f}: lane ${lane}`);
+  }
+  const kittmux = loadWorkflow(await readFile(join(dir, 'kittmux.workflow.json'), 'utf8'));
+  assert.deepEqual(resolve(kittmux, 'fix').returns, { checks: 'code', audit: 'code', 'approve-merge': 'each-task' });
+  assert.equal(resolve(kittmux, 'fix').close, null);
+  assert.equal(resolve(kittmux, 'change').returns['audit-proposal'], 'propose');
+  assert.equal(kittmux.audit.tool, 'agy');
 });

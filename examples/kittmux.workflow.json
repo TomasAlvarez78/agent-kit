@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "name": "kittmux",
+  "ticket": false,
+  "sdd": "openspec",
+  "tests": "first",
+  "unit": "task",
+  "auditor": "agy",
+  "checks": ["npm test"],
+  "maxRetries": 2,
+  "isolation": "worktree",
+  "language": "en",
+  "targets": ["claude"],
+  "phases": [
+    { "id": "propose", "name": "Proposal", "type": "agent", "agent": "planner", "mode": "propose",
+      "when": { "sdd": "openspec" }, "files": ["openspec/changes/{changeId}/proposal.md", "openspec/changes/{changeId}/tasks.md"] },
+    { "id": "audit-proposal", "name": "Proposal audit", "type": "agent", "agent": "{auditor}",
+      "when": { "sdd": "openspec" } },
+    { "id": "approve-proposal", "name": "Approve the proposal", "type": "gate",
+      "when": { "sdd": "openspec" }, "summaryOf": ["propose", "audit-proposal"] },
+    { "id": "each-task", "name": "Each task", "type": "per-task", "phases": [
+      { "id": "test", "name": "Failing test", "type": "agent", "agent": "unit-tester", "role": "test",
+        "when": { "tests": "first" } },
+      { "id": "code", "name": "Code", "type": "agent", "agent": "dev", "role": "code" },
+      { "id": "checks", "name": "Checks", "type": "check" },
+      { "id": "audit", "name": "Task audit", "type": "agent", "agent": "{auditor}" }
+    ] },
+    { "id": "approve-merge", "name": "Approve merging", "type": "gate", "freezesCode": true,
+      "summaryOf": ["each-task"] }
+  ],
+  "lanes": {
+    "change": { "description": "Anything that changes what a spec says" },
+    "fix": { "phases": ["each-task", "approve-merge"], "description": "Brings back what a spec already says" }
+  },
+  "returns": { "audit-proposal": "propose", "approve-proposal": "propose", "checks": "code", "audit": "code",
+    "approve-merge": "each-task" },
+  "close": {
+    "agent": "planner", "mode": "archive", "exceptLanes": ["fix"],
+    "check": { "exists": ["openspec/changes/archive/*-{changeId}"], "absent": ["openspec/changes/{changeId}"] }
+  }
+}

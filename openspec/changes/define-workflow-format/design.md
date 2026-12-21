@@ -37,10 +37,9 @@ must need nothing else from a pack besides this file and the pack's agents.
   "isolation": "worktree",
   "language": "en",
   "targets": ["claude"],
-  "protectedBranches": ["main"],
   "phases": [
     { "id": "propose", "name": "Proposal", "type": "agent", "agent": "planner", "mode": "propose",
-      "when": { "sdd": "openspec" }, "files": ["openspec/changes/{changeId}/proposal.md"] },
+      "when": { "sdd": "openspec" }, "files": ["openspec/changes/{changeId}/proposal.md", "openspec/changes/{changeId}/tasks.md"] },
     { "id": "audit-proposal", "name": "Proposal audit", "type": "agent", "agent": "{auditor}",
       "when": { "sdd": "openspec" } },
     { "id": "approve-proposal", "name": "Approve the proposal", "type": "gate",
@@ -59,9 +58,10 @@ must need nothing else from a pack besides this file and the pack's agents.
     "change": { "description": "Anything that changes what a spec says" },
     "fix": { "phases": ["each-task", "approve-merge"], "description": "Brings back what a spec already says" }
   },
-  "returns": { "checks": "code", "audit": "code", "approve-merge": "each-task", "approve-proposal": "propose" },
+  "returns": { "audit-proposal": "propose", "approve-proposal": "propose", "checks": "code", "audit": "code",
+    "approve-merge": "each-task" },
   "close": {
-    "agent": "planner", "mode": "archive",
+    "agent": "planner", "mode": "archive", "exceptLanes": ["fix"],
     "check": { "exists": ["openspec/changes/archive/*-{changeId}"], "absent": ["openspec/changes/{changeId}"] }
   }
 }
@@ -130,7 +130,9 @@ when given, and their strings are never empty. The other fields:
 - `"agent": "{auditor}"` uses the `auditor` variable. With `auditor: "none"`, those phases are dropped.
 - With `unit: "task"`, the engine repeats the `per-task` phase once per task of `tasks.md`. With `unit: "change"`, it
   runs once. `unit: "task"` needs exactly one `per-task` phase in the file, without `when`, and `sdd: "openspec"`,
-  because the tasks come from the OpenSpec change. A lane may leave the group out, but a lane that runs it can't
+  because the tasks come from the OpenSpec change. A lane that skips the proposal, like kittmux's `fix`, has no
+  `tasks.md`: the engine runs the group once, as a single task, and that lane should be in
+  `close.exceptLanes`. A lane may leave the group out, but a lane that runs it can't
   leave it empty.
 - Running phases in parallel is not supported. A field for it would be rejected as unknown; adding it later is a new
   change.
@@ -231,3 +233,5 @@ special case.
 
 - When a gate returns to a `per-task` group, which tasks run again: all of them, or only from the first one that
   changed. That is the engine's decision (step 2), and it doesn't change this format.
+- A lane without an OpenSpec change (kittmux's `fix`) has no change name for its id. The engine will likely pass the
+  slug of the title as the change name; step 2 settles it, without changing this format.

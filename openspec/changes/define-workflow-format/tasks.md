@@ -18,7 +18,7 @@
 
 ## 4. Examples and docs
 
-- [ ] 4.1 Add `examples/minimal.workflow.json` (agent, gate, agent) and `examples/kittmux.workflow.json`, from design.md. Verify with the "examples load" test
+- [x] 4.1 Add `examples/minimal.workflow.json` (agent, gate, agent) and `examples/kittmux.workflow.json`, from design.md. Verify with the "examples load" test
 - [ ] 4.2 Add a short `README.md`: what the kit is, the format with a link to the spec, and how to run the tests. Verify that its commands run as written
 
 ## Workflow follow-up
