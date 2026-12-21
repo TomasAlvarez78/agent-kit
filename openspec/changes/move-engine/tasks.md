@@ -18,7 +18,7 @@
 - [x] 4.1 Add `engine/govern.mjs`, `bin/govern.mjs` and the made-up pack's CLI, with `start`, `status` and `next`. Verify with the "start", "status" and "next" tests in `test/engine/govern.test.js`
 - [x] 4.2 Add `complete` (with `preCheck`, `filesExceptLanes` and check phases), conditional evidence, `except`, `approve` with sign-offs, `reject`, `onFail` and `lane`. Verify with the "complete", "check", "except", "evidence if", "gates", "reject", "on fail" and "lane" tests
 - [x] 4.3 Add freezing, `scope`, `close` and `audit`. Verify with the "freeze", "scope", "close" and "audit" tests
-- [ ] 4.4 Add per-task phases (evidence per task, earlier tasks' evidence superseded) and the retry limit. Verify with the "per task" and "retries" tests
+- [x] 4.4 Add per-task phases (evidence per task, earlier tasks' evidence superseded) and the retry limit. Verify with the "per task" and "retries" tests
 
 ## 5. The board
 

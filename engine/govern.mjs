@@ -18,7 +18,8 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { allPhases, resolve, slug, WorkflowError } from '../lib/workflow.mjs';
+import { readTasks } from '../lib/tasks.mjs';
+import { allPhases, resolve, retryDecision, slug, WorkflowError } from '../lib/workflow.mjs';
 import { loadContext } from './context.mjs';
 import { runDir, verifyChange, writeEvidence } from './evidence.mjs';
 import { differsFromBase, freshness, gitIn, globRe, isOwnFile, legacyStamp, matchesAny, versionFiles } from './stamp.mjs';
@@ -142,7 +143,43 @@ export async function run(argv, { workflow }) {
   const lanePhases = (r) => flowOf(r).phases.flatMap((p) => (p.type === 'per-task' ? p.phases.map((q) => q.id) : [p.id]));
   // A phase as the lane resolved it ({auditor} filled in); a phase outside the lane as the file has it
   const phaseDef = (r, p) => allPhases(flowOf(r).phases).find((x) => x.id === p) ?? allPhases(wf.phases).find((x) => x.id === p);
-  const groupOf = (r, p) => flowOf(r).phases.find((g) => g.type === 'per-task' && g.phases.some((q) => q.id === p)) ?? null;
+  // With `unit` "task" a per-task group runs once per task; otherwise its phases are plain phases
+  const groupOf = (r, p) => (wf.unit === 'task' ? flowOf(r).phases.find((g) => g.type === 'per-task' && g.phases.some((q) => q.id === p)) ?? null : null);
+
+  // ---------- tasks
+  /** The change's tasks, from its tasks.md; without one there is a single task, "1". */
+  function tasksOf(r) {
+    const file = join(PROJECT, 'openspec', 'changes', r.changeId, 'tasks.md');
+    let tasks = [];
+    try {
+      if (existsSync(file)) tasks = readTasks(readFileSync(file, 'utf8'), wf);
+    } catch (e) {
+      if (e instanceof WorkflowError) refuse(e.message, { missing: e.errors });
+      throw e;
+    }
+    return tasks.length ? tasks : [{ id: '1', text: '', done: false, test: wf.tests, reason: null }];
+  }
+  const nextTask = (r) => tasksOf(r).find((x) => !x.done && !(r.doneTasks || []).includes(x.id)) ?? null;
+  /**
+   * The task a group starts at when the flow comes into it: the next one to do; with none, the last task when the
+   * group hasn't run in this pass (every task checked, or a return from before it), so it always runs once.
+   */
+  const firstTaskOf = (r, g) => nextTask(r) ?? (r.metrics.phases[g.phases.at(-1).id]?.completedAt ? null : tasksOf(r).at(-1));
+  /** Enters the phase at a position of the lane: a per-task group at its next task, past it when none is left. */
+  function moveTo(r, idx) {
+    const list = lanePhases(r);
+    if (idx >= list.length) {
+      r.phase = null; r.status = flowOf(r).close ? 'closing' : 'ready-to-close'; log(r, 'lane-completed');
+      return;
+    }
+    const g = groupOf(r, list[idx]);
+    if (g && list[idx] === g.phases[0].id && groupOf(r, r.phase) !== g) {
+      const first = firstTaskOf(r, g);
+      if (!first) { moveTo(r, list.indexOf(g.phases.at(-1).id) + 1); return; }
+      r.task = first.id;
+    }
+    enterPhase(r, list[idx]);
+  }
 
   function enterPhase(r, p) {
     r.phase = p; r.status = 'in-progress';
@@ -168,10 +205,20 @@ export async function run(argv, { workflow }) {
     m.minutes = Math.round(m.totalSeconds / 60);
     m.iterations = m.totalIterations;
     r.metrics.phases[p] = m;
-    const list = lanePhases(r);
-    const idx = list.indexOf(p);
-    if (idx === list.length - 1) { r.phase = null; r.status = flowOf(r).close ? 'closing' : 'ready-to-close'; log(r, 'lane-completed'); }
-    else enterPhase(r, list[idx + 1]);
+    // the group's last phase ends its task: the group starts again at the next task, if any
+    const g = groupOf(r, p);
+    if (g && p === g.phases.at(-1).id) {
+      r.doneTasks = [...new Set([...(r.doneTasks || []), r.task])];
+      const next = nextTask(r);
+      if (next) {
+        // the group's phases are pending again for the new task
+        for (const q of g.phases) if (r.metrics.phases[q.id]) r.metrics.phases[q.id].completedAt = null;
+        r.task = next.id;
+        enterPhase(r, g.phases[0].id);
+        return;
+      }
+    }
+    moveTo(r, lanePhases(r).indexOf(p) + 1);
   }
   // A build tool may count its runs in iterations.json next to the evidence
   function iterationsCount(r) {
@@ -179,9 +226,10 @@ export async function run(argv, { workflow }) {
   }
 
   // ---------- evidence
-  const evidenceDir = (r, p) => runDir(ctx, r.changeId, p != null && groupOf(r, p) ? r.task : undefined);
-  function readEvidence(r, agent, p) {
-    const f = join(evidenceDir(r, p), `${agent}.json`);
+  // a per-task phase's evidence is the current task's, unless another task is named
+  const taskFor = (r, p, task) => (p != null && groupOf(r, p) ? task ?? r.task : undefined);
+  function readEvidence(r, agent, p, task) {
+    const f = join(runDir(ctx, r.changeId, taskFor(r, p, task)), `${agent}.json`);
     if (!existsSync(f)) return { agent, missing: true };
     try { return { agent, ...JSON.parse(readFileSync(f, 'utf8')) }; } catch { return { agent, invalid: true }; }
   }
@@ -208,12 +256,12 @@ export async function run(argv, { workflow }) {
     const uncovered = blockers.filter((f) => !exceptions.has(f.id));
     return !blockers.length || uncovered.length ? [uncovered] : [];
   };
-  function checkEvidence(r, p, { requireFresh = true, checkFiles = true } = {}) {
+  function checkEvidence(r, p, { requireFresh = true, checkFiles = true, task } = {}) {
     const problems = [];
     const exceptions = liveExceptions(r);
     for (const agent of requiredEvidence(r, p)) {
-      const e = readEvidence(r, agent, p);
-      if (e.missing) { problems.push(t('evidence.missing', { agent, runDir: relRunDir(r, p) })); continue; }
+      const e = readEvidence(r, agent, p, task);
+      if (e.missing) { problems.push(t('evidence.missing', { agent, runDir: relRunDir(r, p, task) })); continue; }
       if (e.invalid) { problems.push(t('evidence.invalidJson', { agent })); continue; }
       if (!e.status || !e.git) { problems.push(t('evidence.contract', { agent })); continue; }
       if (requireFresh) {
@@ -233,20 +281,36 @@ export async function run(argv, { workflow }) {
     }
     return problems;
   }
-  const relRunDir = (r, p) => [wf.stateDir, 'runs', r.changeId, ...(p != null && groupOf(r, p) ? [`task-${r.task}`] : [])].join('/');
+  const relRunDir = (r, p, task) => [wf.stateDir, 'runs', r.changeId, ...(taskFor(r, p, task) ? [`task-${taskFor(r, p, task)}`] : [])].join('/');
+  /**
+   * The evidence of a per-task phase for the tasks done before the current one: once a later task starts, earlier
+   * work is expected to change, so it is checked for presence and status only.
+   */
+  function earlierTasksEvidence(r, p) {
+    if (!groupOf(r, p)) return [];
+    // every task folder counts, whether or not its task is checked in tasks.md now
+    const dir = runDir(ctx, r.changeId);
+    const tasks = existsSync(dir) ? readdirSync(dir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && d.name.startsWith('task-')).map((d) => d.name.slice(5)).filter((task) => task !== r.task).sort() : [];
+    return tasks.flatMap((task) => checkEvidence(r, p, { requireFresh: false, checkFiles: false, task }).map((problem) => t('evidence.ofTask', { task, problem })));
+  }
+  const testExceptions = (r) => tasksOf(r).filter((x) => x.reason).map((x) => ({ task: x.id, test: x.test, reason: x.reason }));
 
   /** Phase ids with a per-task group standing for its own phases. */
   const expandGroups = (r, ids) => ids.flatMap((id) => flowOf(r).phases.find((g) => g.id === id && g.type === 'per-task')?.phases.map((q) => q.id) ?? [id]);
 
   function gateSummary(r, p) {
     const lines = [];
+    let tasks = false;
     for (const sp of expandGroups(r, phaseDef(r, p).summaryOf || [])) {
       if (!lanePhases(r).includes(sp)) continue;
+      tasks ||= !!groupOf(r, sp);
       for (const agent of requiredEvidence(r, sp)) {
         const e = readEvidence(r, agent, sp);
         lines.push(e.missing ? t('summary.noEvidence', { agent }) : t('summary.line', { agent, status: e.status, summary: e.summary || '' }));
       }
     }
+    if (tasks) for (const x of testExceptions(r)) lines.push(t('summary.task', { task: x.task, test: x.test, reason: x.reason }));
     return lines;
   }
 
@@ -299,11 +363,19 @@ export async function run(argv, { workflow }) {
     return count;
   }
 
+  /** The phase a return lands on: a per-task group's id stands for its first phase. */
+  const landing = (r, to) => flowOf(r).phases.find((g) => g.id === to && g.type === 'per-task')?.phases[0].id ?? to;
   /** Back to an earlier phase of the lane: the phases from there on are pending again, keeping their totals. */
   function goBack(r, to) {
+    const first = landing(r, to);
     const list = lanePhases(r);
-    for (const lp of list.slice(list.indexOf(to))) if (r.metrics.phases[lp]) r.metrics.phases[lp].completedAt = null;
-    enterPhase(r, to);
+    const cleared = list.slice(list.indexOf(first));
+    // back to the group or before it: its tasks run again, from the first one not checked in tasks.md
+    const g = groupOf(r, cleared.find((lp) => groupOf(r, lp)));
+    if (g && !groupOf(r, to)) { r.doneTasks = []; r.task = null; }
+    for (const lp of cleared) if (r.metrics.phases[lp]) r.metrics.phases[lp].completedAt = null;
+    if (g && first === g.phases[0].id && !groupOf(r, to)) r.task = firstTaskOf(r, g).id;
+    enterPhase(r, first);
   }
 
   // A check phase's evidence: its commands' exit codes and the end of their output
@@ -354,7 +426,7 @@ export async function run(argv, { workflow }) {
       const r = { [ID]: id, lane, changeId, branch: b, baseBranch: wf.baseBranch, status: 'in-progress', phase: null, createdAt: now(),
         createdBy: opt('--by') || null, policyVersion: wf.version, gates: [], exceptions: [], metrics: { phases: {} }, history: [] };
       log(r, 'started', { lane, by: opt('--by') || null });
-      enterPhase(r, lanePhases(r)[0]);
+      moveTo(r, 0);
       save(r);
       out({ ok: true, [ID]: id, lane, changeId, phase: r.phase, warnings, record: recPath(id) });
     }
@@ -382,15 +454,21 @@ export async function run(argv, { workflow }) {
         const entered = r.metrics.phases[p]?.enteredAt || '';
         if (!r.history.some((h) => h.event === ev && h.phase === p && h.at >= entered)) { log(r, ev, { phase: p, agent: d.agent || null }); save(r); }
       }
+      const covers = expandGroups(r, d.summaryOf || []).some((sp) => groupOf(r, sp));
       if (d.type === 'gate') out({ [ID]: id, phase: p, name: d.name, type: t('type.gate'), freezesCode: !!d.freezesCode,
-        signoffs: wf.lanes[r.lane].signoffs?.[p] ?? [], summary: gateSummary(r, p), action: t('next.gateAction', { phase: p }) });
-      if (d.type === 'check') out({ [ID]: id, lane: r.lane, phase: p, name: d.name, type: t('type.check'),
-        commands: d.command ? [d.command] : wf.checks, action: t('next.checkAction', { phase: p }) });
-      out({ [ID]: id, lane: r.lane, phase: p, name: d.name, type: t('type.agent'), agent: d.agent, mode: d.mode || null, steps: d.steps || null,
+        signoffs: wf.lanes[r.lane].signoffs?.[p] ?? [], summary: gateSummary(r, p), ...(covers ? { testExceptions: testExceptions(r) } : {}),
+        action: t('next.gateAction', { phase: p }) });
+      // past the retry limit, a person decides whether to try again
+      const ko = koInARow(r, p);
+      const ask = retryDecision(wf, ko) === 'ask-person' ? { askPerson: true, message: t('next.askPerson', { phase: p, count: ko, max: wf.maxRetries }) } : {};
+      const task = groupOf(r, p) ? { task: tasksOf(r).find((x) => x.id === r.task) ?? { id: r.task } } : {};
+      if (d.type === 'check') out({ [ID]: id, lane: r.lane, phase: p, name: d.name, type: t('type.check'), ...task,
+        commands: d.command ? [d.command] : wf.checks, action: t('next.checkAction', { phase: p }), ...ask });
+      out({ [ID]: id, lane: r.lane, phase: p, name: d.name, type: t('type.agent'), ...task, agent: d.agent, mode: d.mode || null, steps: d.steps || null,
         inputs: { [ID]: id, changeId: r.changeId, lane: r.lane, ...wf.lanes[r.lane].inputs, baseBranch: r.baseBranch, protectedBranches: wf.protectedBranches },
         preCheck: d.preCheck ? `evidence.mjs verify --project . --change ${r.changeId}` : null,
         requiredEvidence: requiredEvidence(r, p).map((a) => `${relRunDir(r, p)}/${a}.json`),
-        then: `govern.mjs complete ${p}` });
+        then: `govern.mjs complete ${p}`, ...ask });
     }
     case 'complete': {
       const p = phaseArg();
@@ -441,7 +519,7 @@ export async function run(argv, { workflow }) {
       for (const name of signoffs) if (!opt(`--${name}`)) refuse(t('approve.signoff', { lane: r.lane, phase: p, name }));
       const summaryProblems = [];
       for (const sp of expandGroups(r, d.summaryOf || [])) {
-        if (lanePhases(r).includes(sp) && phaseDef(r, sp).type !== 'gate') summaryProblems.push(...checkEvidence(r, sp, { requireFresh: true }));
+        if (lanePhases(r).includes(sp) && phaseDef(r, sp).type !== 'gate') summaryProblems.push(...checkEvidence(r, sp, { requireFresh: true }), ...earlierTasksEvidence(r, sp));
       }
       if (summaryProblems.length) refuse(t('approve.evidence'), { missing: summaryProblems });
       const st = legacyStamp(ctx);
@@ -468,8 +546,8 @@ export async function run(argv, { workflow }) {
       // the lane's own return, which already falls back to the nearest earlier phase the lane keeps
       const to = opt('--to') || flowOf(r).returns[p] || p;
       const list = lanePhases(r);
-      if (!list.includes(to)) refuse(t('reject.notInLane', { phase: to, lane: r.lane }));
-      if (list.indexOf(to) > list.indexOf(p)) refuse(t('reject.forward'));
+      if (!list.includes(landing(r, to))) refuse(t('reject.notInLane', { phase: to, lane: r.lane }));
+      if (list.indexOf(landing(r, to)) > list.indexOf(p)) refuse(t('reject.forward'));
       r.gates.push({ phase: p, decision: 'rejected', by, at: now(), reason, returnTo: to });
       log(r, 'rejected', { phase: p, by, reason, to });
       goBack(r, to);
@@ -492,7 +570,10 @@ export async function run(argv, { workflow }) {
         if (r.phase != null) log(r, 'lane-completed');
         r.phase = null;
         r.status = flowOf(r).close ? 'closing' : 'ready-to-close';
-      } else if (target !== r.phase) enterPhase(r, target);
+      } else if (target !== r.phase) {
+        if (groupOf(r, target) && r.task == null) r.task = (firstTaskOf(r, groupOf(r, target)) ?? tasksOf(r).at(-1)).id;
+        enterPhase(r, target);
+      }
       save(r);
       out({ ok: true, lane, from, phase: r.phase });
     }
@@ -562,7 +643,9 @@ export async function run(argv, { workflow }) {
         if (d.type === 'agent' || d.type === 'check') {
           // once closed, the change's own folders may have moved (an archive): only check freshness and files while open
           const open = r.status !== 'closed';
-          for (const problem of checkEvidence(r, p, { requireFresh: open, checkFiles: open })) issues.push(t('audit.phaseProblem', { phase: p, problem }));
+          for (const problem of [...checkEvidence(r, p, { requireFresh: open, checkFiles: open }), ...earlierTasksEvidence(r, p)]) {
+            issues.push(t('audit.phaseProblem', { phase: p, problem }));
+          }
         }
       }
       for (const g of r.gates.filter((x) => x.decision === 'approved')) {

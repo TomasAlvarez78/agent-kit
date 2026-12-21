@@ -36,6 +36,7 @@ export const TEXTS = {
   'evidence.blocked': { es: '{agent}: status blocked', en: '{agent}: status blocked' },
   'evidence.fail': { es: '{agent}: status fail{uncovered}', en: '{agent}: status fail{uncovered}' },
   'evidence.uncovered': { es: ' (blockers sin excepción: {list})', en: ' (blockers without an exception: {list})' },
+  'evidence.ofTask': { es: 'tarea {task}: {problem}', en: 'task {task}: {problem}' },
   'file.missing': { es: 'falta {file}', en: 'missing {file}' },
   'stamp.none': { es: 'sin sello', en: 'no stamp' },
   'stamp.legacy': { es: 'sello anterior (head + árbol completo)', en: 'old stamp (head + whole tree)' },
@@ -48,7 +49,7 @@ export const TEXTS = {
   // ---------- gate summary
   'summary.noEvidence': { es: '- {agent}: SIN EVIDENCIA', en: '- {agent}: NO EVIDENCE' },
   'summary.line': { es: '- {agent}: {status} — {summary}', en: '- {agent}: {status} — {summary}' },
-  'summary.task': { es: '- tarea {task}: sin test — {reason}', en: '- task {task}: no test — {reason}' },
+  'summary.task': { es: '- tarea {task}: test {test} — {reason}', en: '- task {task}: test {test} — {reason}' },
 
   // ---------- start
   'start.usageTicket': { es: 'start requiere --ticket y --lane', en: 'start needs --ticket and --lane' },

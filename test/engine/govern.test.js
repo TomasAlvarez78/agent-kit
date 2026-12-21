@@ -524,3 +524,134 @@ test('audit: problems found', (t) => {
   assert.ok(a.issues.includes(`phase code: missing evidence writer.json in .demo/runs/${change}/`), a.issues.join('\n'));
   assert.ok(a.issues.includes('expired exceptions: OLD-1'), a.issues.join('\n'));
 });
+
+// ---------- per-task phases and the retry limit
+
+/** A made-up flow that codes and reviews once per task, then approves the merge. */
+function perTask() {
+  const flow = packFlow();
+  const byId = Object.fromEntries(flow.phases.map((p) => [p.id, p]));
+  flow.unit = 'task';
+  flow.phases = [byId.propose, byId['approve-plan'],
+    { id: 'each-task', name: 'Each task', type: 'per-task', phases: [{ id: 'code', name: 'Code', type: 'agent', agent: 'writer' }, byId.review] },
+    { ...byId['approve-merge'], summaryOf: ['each-task'], freezesCode: false }];
+  flow.lanes = { look: { phases: ['propose'] }, full: {} };
+  flow.laneOrder = ['look', 'full'];
+  flow.returns = { 'approve-plan': 'propose', review: 'code', 'approve-merge': 'each-task' };
+  delete flow.freeze;
+  return flow;
+}
+const TASKS = '# Tasks\n\n- [ ] 1.1 Change src/app.js\n- [ ] 1.2 Write the notes (test: none — docs only)\n';
+
+/** Brings a per-task change to the code of its first task. */
+function toFirstTask(repo) {
+  const change = 'demo-1-new-thing';
+  ok(repo.gov('start', '--ticket', 'DEMO-1', '--lane', 'full'));
+  repo.write(`openspec/changes/${change}/proposal.md`, '# P\n');
+  repo.write(`openspec/changes/${change}/tasks.md`, TASKS);
+  repo.writeEv(change, 'planner');
+  ok(repo.gov('complete', 'propose'));
+  ok(repo.gov('approve', 'approve-plan', '--by', 'alice'));
+  return change;
+}
+const doTask = (repo, change, task) => {
+  repo.writeEv(change, 'writer', { task });
+  ok(repo.gov('complete', 'code'));
+  repo.writeEv(change, 'reviewer', { task });
+  return ok(repo.gov('complete', 'review'));
+};
+
+test('per task: two tasks', (t) => {
+  const repo = makeRepo(t, { flow: perTask() });
+  const change = toFirstTask(repo);
+  const first = ok(repo.gov('next'));
+  assert.deepEqual([first.phase, first.task.id], ['code', '1.1']);
+  assert.deepEqual(first.requiredEvidence, [`.demo/runs/${change}/task-1.1/writer.json`]);
+  const after = doTask(repo, change, '1.1');
+  assert.equal(after.nextPhase, 'code');
+  const second = ok(repo.gov('next'));
+  assert.deepEqual(second.task, { id: '1.2', text: 'Write the notes', done: false, test: 'none', reason: 'docs only' });
+  // task 1.1's evidence doesn't count for task 1.2
+  assert.deepEqual(refusal(repo.gov('complete', 'code')).missing, [`missing evidence writer.json in .demo/runs/${change}/task-1.2/`]);
+  assert.equal(doTask(repo, change, '1.2').nextPhase, 'approve-merge');
+  assert.deepEqual(repo.record('DEMO-1').doneTasks, ['1.1', '1.2']);
+});
+
+test('per task: earlier task\'s evidence at the gate', (t) => {
+  const repo = makeRepo(t, { flow: perTask() });
+  const change = toFirstTask(repo);
+  doTask(repo, change, '1.1');
+  repo.write('src/app.js', 'export const app = 2;\n');
+  doTask(repo, change, '1.2');
+  const gate = ok(repo.gov('next'));
+  assert.deepEqual(gate.testExceptions, [{ task: '1.2', test: 'none', reason: 'docs only' }]);
+  assert.ok(gate.summary.includes('- task 1.2: test none — docs only'));
+  // the latest task's evidence is still checked in full
+  repo.write('src/app.js', 'export const app = 3;\n');
+  assert.ok(refusal(repo.gov('approve', 'approve-merge', '--by', 'alice')).missing.some((m) => m.startsWith('writer: evidence is out of date')));
+  repo.write('src/app.js', 'export const app = 2;\n');
+  // an earlier task's evidence must still be there, and not failed
+  const kept = readFileSync(join(repo.dir, `.demo/runs/${change}/task-1.1/writer.json`), 'utf8');
+  rmSync(join(repo.dir, `.demo/runs/${change}/task-1.1/writer.json`));
+  assert.ok(refusal(repo.gov('approve', 'approve-merge', '--by', 'alice')).missing.includes(`task 1.1: missing evidence writer.json in .demo/runs/${change}/task-1.1/`));
+  assert.ok(refusal(repo.gov('audit')).issues.includes(`phase code: task 1.1: missing evidence writer.json in .demo/runs/${change}/task-1.1/`));
+  repo.write(`.demo/runs/${change}/task-1.1/writer.json`, kept.replace('"status": "pass"', '"status": "blocked"'));
+  assert.ok(refusal(repo.gov('approve', 'approve-merge', '--by', 'alice')).missing.includes('task 1.1: writer: status blocked'));
+  repo.write(`.demo/runs/${change}/task-1.1/writer.json`, kept);
+  ok(repo.gov('approve', 'approve-merge', '--by', 'alice'));
+});
+
+test('per task: return to the group', (t) => {
+  const repo = makeRepo(t, { flow: perTask() });
+  const change = toFirstTask(repo);
+  doTask(repo, change, '1.1');
+  doTask(repo, change, '1.2');
+  repo.write(`openspec/changes/${change}/tasks.md`, TASKS.replace('- [ ] 1.1', '- [x] 1.1'));
+  const back = ok(repo.gov('reject', 'approve-merge', '--by', 'alice', '--reason', 'the notes are thin'));
+  assert.equal(back.returnedTo, 'each-task');
+  const r = repo.record('DEMO-1');
+  assert.deepEqual([r.phase, r.task, r.doneTasks], ['code', '1.2', []]);
+});
+
+test('per task: back to before the group', (t) => {
+  const repo = makeRepo(t, { flow: perTask() });
+  const change = toFirstTask(repo);
+  doTask(repo, change, '1.1');
+  doTask(repo, change, '1.2');
+  ok(repo.gov('reject', 'approve-merge', '--by', 'alice', '--reason', 'rethink', '--to', 'propose'));
+  ok(repo.gov('complete', 'propose'));
+  ok(repo.gov('approve', 'approve-plan', '--by', 'alice'));
+  const r = repo.record('DEMO-1');
+  assert.deepEqual([r.phase, r.task, r.doneTasks], ['code', '1.1', []]);
+});
+
+test('per task: without tasks.md', (t) => {
+  const repo = makeRepo(t, { flow: perTask() });
+  const change = 'demo-1-new-thing';
+  ok(repo.gov('start', '--ticket', 'DEMO-1', '--lane', 'full'));
+  repo.write(`openspec/changes/${change}/proposal.md`, '# P\n');
+  repo.writeEv(change, 'planner');
+  ok(repo.gov('complete', 'propose'));
+  ok(repo.gov('approve', 'approve-plan', '--by', 'alice'));
+  // one task, "1", and the group runs once
+  assert.equal(ok(repo.gov('next')).task.id, '1');
+  assert.equal(doTask(repo, change, '1').nextPhase, 'approve-merge');
+});
+
+
+test('retries: over the limit', (t) => {
+  const repo = makeRepo(t);
+  ok(repo.gov('start', '--ticket', 'DEMO-1', '--lane', 'full'));
+  repo.write('openspec/changes/demo-1-new-thing/proposal.md', '# P\n');
+  for (let i = 0; i < 2; i++) refusal(repo.gov('complete', 'propose'));
+  assert.equal(ok(repo.gov('next')).askPerson, undefined);
+  refusal(repo.gov('complete', 'propose'));
+  const n = ok(repo.gov('next'));
+  assert.equal(n.askPerson, true);
+  assert.match(n.message, /phase propose had 3 KO in a row \(at most 2\): stop and ask a person/);
+  // once the phase completes, the count starts again, even after going back to it
+  repo.writeEv('demo-1-new-thing', 'planner');
+  ok(repo.gov('complete', 'propose'));
+  ok(repo.gov('reject', 'approve-plan', '--by', 'alice', '--reason', 'again'));
+  assert.equal(ok(repo.gov('next')).askPerson, undefined);
+});
