@@ -61,6 +61,8 @@ export const TEXTS = {
     es: 'estás en la rama protegida {branch}: crear la rama {expected} antes de implementar',
     en: "you're on the protected branch {branch}: create the branch {expected} before writing code",
   },
+  'start.ticketBranch': { es: '{id}/<descripcion>', en: '{id}/<description>' },
+  'start.typeBranch': { es: '<tipo>/{id}', en: '<type>/{id}' },
   'start.otherBranch': {
     es: 'la rama {branch} no corresponde al ticket (esperado {expected})',
     en: "the branch {branch} doesn't match the ticket (expected {expected})",
