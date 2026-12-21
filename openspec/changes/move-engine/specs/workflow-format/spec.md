@@ -51,7 +51,8 @@ Tested by: test/workflow.test.js "evidence scopes"
 
 ### Requirement: Conditional evidence
 A phase's `evidenceIf` SHALL accept `changed`, mapping an evidence name to the files that require it when changed, and
-`profile`, mapping an evidence name to a profile value (`{ "profile", "default" }`) that requires it when true.
+`profile`, mapping an evidence name to true, false or a profile value (`{ "profile", "default" }`) that requires it
+when true.
 
 #### Scenario: Both conditions
 - **WHEN** a phase has `evidenceIf` with `changed` and `profile` entries

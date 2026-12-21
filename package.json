@@ -4,6 +4,10 @@
   "private": true,
   "description": "A shared orchestration engine with gates, and workflow packs created from a template",
   "type": "module",
-  "engines": { "node": ">=24" },
-  "scripts": { "test": "node --test" }
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\""
+  }
 }

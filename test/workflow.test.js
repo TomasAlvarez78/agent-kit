@@ -478,6 +478,8 @@ test('evidence scopes', () => {
 test('evidence if', () => {
   const evidenceIf = { changed: { 'dep-audit': ['package.json'] }, profile: { tester: { profile: 'tests.required', default: true } } };
   loadWorkflow(minimal({ phases: [agent('draft', { evidenceIf })] }));
+  // a plain value, as the profile's values are once the engine fills them in
+  loadWorkflow(minimal({ phases: [agent('draft', { evidenceIf: { profile: { tester: false } } })] }));
   const withoutProfile = { profile: { tester: { path: 'tests.required', default: true } } };
   hasError(errorsOf(minimal({ phases: [agent('draft', { evidenceIf: withoutProfile })] })), 'phase "draft"', '`evidenceIf`', 'profile.tester');
   hasError(errorsOf(minimal({ phases: [agent('draft', { evidenceIf: { changed: { x: [] } } })] })), '`evidenceIf`', 'changed.x');

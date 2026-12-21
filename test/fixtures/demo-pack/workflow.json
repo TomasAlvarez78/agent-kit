@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "name": "demo",
+  "ticket": true,
+  "language": "en",
+  "stateDir": ".demo",
+  "baseBranch": { "profile": "git.baseBranch", "default": "develop" },
+  "protectedBranches": { "profile": "git.protectedBranches", "default": ["develop"] },
+  "paths": { "config": { "profile": "paths.config", "default": "conf/app.yaml" } },
+  "ignore": [".idea/**"],
+  "scopeIgnore": ["test/**"],
+  "evidenceScopes": { "default": ["**"], "agents": { "writer": ["src/**", "package.json", "{config}"], "planner": ["openspec/changes/{changeId}/**"] } },
+  "versionSensitive": ["releaser"],
+  "freeze": { "allowed": ["README.md", "openspec/**"], "versionOnly": ["package.json", "{config}"] },
+  "hooks": "hooks.mjs",
+  "laneOrder": ["look", "small", "full", "major"],
+  "phases": [
+    { "id": "propose", "name": "Propose", "type": "agent", "agent": "planner", "mode": "proposal",
+      "files": ["openspec/changes/{changeId}/proposal.md"], "filesExceptLanes": ["look"] },
+    { "id": "approve-plan", "name": "Approve the plan", "type": "gate", "summaryOf": ["propose"] },
+    { "id": "code", "name": "Code", "type": "agent", "agent": "writer", "steps": ["writer", "tester"],
+      "evidenceIf": { "changed": { "dep-check": ["package.json"] }, "profile": { "tester": { "profile": "tests.required", "default": true } } } },
+    { "id": "build", "name": "Build", "type": "agent", "agent": "builder", "mode": "build",
+      "maxMinutes": { "profile": "build.maxMinutes", "default": 20 } },
+    { "id": "review", "name": "Review", "type": "agent", "agent": "reviewer", "preCheck": "evidence-verify" },
+    { "id": "approve-merge", "name": "Approve the merge", "type": "gate", "freezesCode": true, "summaryOf": ["code", "build", "review"] },
+    { "id": "release", "name": "Release", "type": "agent", "agent": "releaser", "checkFrozenSince": "approve-merge" },
+    { "id": "accept", "name": "Accept", "type": "gate", "summaryOf": ["release"] }
+  ],
+  "lanes": {
+    "look": { "phases": ["propose", "review"], "description": "Look without changing code" },
+    "small": { "phases": ["propose", "code", "build", "review", "approve-merge", "release", "accept"], "inputs": { "bump": "patch" } },
+    "full": { "inputs": { "bump": "minor" } },
+    "major": { "inputs": { "bump": "major" }, "signoffs": { "approve-plan": ["consumers"] } }
+  },
+  "returns": { "approve-plan": "propose", "build": "code", "review": "code", "approve-merge": "code", "accept": "propose" },
+  "close": { "agent": "planner", "mode": "archive", "exceptLanes": ["look"], "evidence": ["planner-archive"],
+    "check": { "exists": ["openspec/changes/archive/*-{changeId}"] } }
+}
