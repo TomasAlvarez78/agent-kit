@@ -2,7 +2,7 @@
 
 ## 1. The new workflow fields
 
-- [ ] 1.1 Add the new fields to `lib/workflow.mjs`, checking shapes only: profile values, `profile`, `paths` and their placeholders, `ignore`, `scopeIgnore`, `evidenceScopes`, `versionSensitive`, `evidenceIf`, `freeze`, `hooks`, `laneOrder`, lane `inputs` and `signoffs`, phase `filesExceptLanes` / `preCheck` / `onFail` / `checkFrozenSince`, `close.evidence`. Verify with the tests of the `workflow-format` delta in `test/workflow.test.js`
+- [x] 1.1 Add the new fields to `lib/workflow.mjs`, checking shapes only: profile values, `profile`, `paths` and their placeholders, `ignore`, `scopeIgnore`, `evidenceScopes`, `versionSensitive`, `evidenceIf`, `freeze`, `hooks`, `laneOrder`, lane `inputs` and `signoffs`, phase `filesExceptLanes` / `preCheck` / `onFail` / `checkFrozenSince`, `close.evidence`. Verify with the tests of the `workflow-format` delta in `test/workflow.test.js`
 
 ## 2. Loading a flow and its messages
 

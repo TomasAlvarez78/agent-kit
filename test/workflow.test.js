@@ -413,6 +413,141 @@ test('retries: over the limit', () => {
   assert.equal(retryDecision(loadWorkflow(minimal({ maxRetries: 0 })), 1), 'ask-person');
 });
 
+test('engine fields: defaults', () => {
+  const wf = loadWorkflow(minimal());
+  assert.equal(wf.baseBranch, 'main');
+  assert.equal(wf.profile, 'profile.json');
+  assert.deepEqual(wf.paths, {});
+  assert.deepEqual(wf.ignore, []);
+  assert.deepEqual(wf.scopeIgnore, []);
+  assert.deepEqual(wf.versionSensitive, []);
+  assert.deepEqual(wf.evidenceScopes, { default: ['**'], agents: {} });
+  assert.deepEqual(wf.freeze, { allowed: [], versionOnly: [] });
+  assert.equal(wf.hooks, null);
+  assert.deepEqual(wf.laneOrder, ['default']);
+});
+
+test('profile: value shape', () => {
+  const wf = loadWorkflow(minimal({
+    baseBranch: { profile: 'git.baseBranch', default: 'develop' },
+    protectedBranches: { profile: 'git.protectedBranches', default: ['release'] },
+    phases: [agent('draft', { maxMinutes: { profile: 'build.maxMinutes', default: 30 } })],
+  }));
+  assert.deepEqual(wf.baseBranch, { profile: 'git.baseBranch', default: 'develop' });
+  assert.deepEqual(wf.protectedBranches, { profile: 'git.protectedBranches', default: ['main', 'master', 'release'] });
+  hasError(errorsOf(minimal({ baseBranch: { profile: '', default: 3 } })), '`baseBranch`', 'dotted path');
+  hasError(errorsOf(minimal({ baseBranch: { profile: 'git.base', default: 3 } })), '`baseBranch`', '`default`');
+  hasError(errorsOf(minimal({ baseBranch: { profile: 'git.base' } })), '`baseBranch`', 'needs `default`');
+  hasError(errorsOf(minimal({ phases: [agent('draft', { maxMinutes: { profile: 'a', default: 0 } })] })), 'phase "draft"', '`maxMinutes`');
+});
+
+test('profile: bad file name', () => {
+  for (const bad of ['../profile.json', 'conf/profile.json', 'C:profile.json', '']) hasError(errorsOf(minimal({ profile: bad })), '`profile`');
+  assert.equal(loadWorkflow(minimal({ profile: 'project.json' })).profile, 'project.json');
+});
+
+test('paths: unknown variable', () => {
+  const freeze = { versionOnly: ['{config}', '{nope}'] };
+  const errors = errorsOf(minimal({ paths: { config: 'conf/app.yaml' }, hooks: 'hooks.mjs', freeze }));
+  hasError(errors, '`freeze.versionOnly`', '{nope}');
+  assert.ok(!errors.some((m) => m.includes('{config}')));
+  hasError(errorsOf(minimal({ phases: [agent('draft', { files: ['docs/{ticket}.md'] })] })), 'phase "draft"', '{ticket}');
+  hasError(errorsOf(minimal({ close: { agent: 'archiver', check: { absent: ['openspec/changes/{change_id}'] } } })), '`close.check.absent`', '{change_id}');
+  // brace globs aren't variables
+  loadWorkflow(minimal({ ignore: ['*.{tmp,bak}'], phases: [agent('draft', { files: ['openspec/changes/{changeId}/proposal.md'] })] }));
+  hasError(errorsOf(minimal({ paths: { config: '../outside.yaml' } })), '`paths.config`');
+  hasError(errorsOf(minimal({ paths: { changeId: 'x' } })), '`paths`', '"changeId"');
+  loadWorkflow(minimal({ paths: { config: { profile: 'paths.config', default: 'conf/app.yaml' } } }));
+});
+
+test('ignore lists', () => {
+  assert.deepEqual(loadWorkflow(minimal({ ignore: ['*.tmp', '.idea/**'] })).ignore, ['*.tmp', '.idea/**']);
+  hasError(errorsOf(minimal({ ignore: [] })), '`ignore`');
+  hasError(errorsOf(minimal({ scopeIgnore: [] })), '`scopeIgnore`');
+});
+
+test('evidence scopes', () => {
+  const wf = loadWorkflow(minimal({ evidenceScopes: { default: ['**'], agents: { dev: ['src/**'] } }, versionSensitive: ['dev'] }));
+  assert.deepEqual(wf.evidenceScopes.agents, { dev: ['src/**'] });
+  assert.deepEqual(wf.versionSensitive, ['dev']);
+  hasError(errorsOf(minimal({ evidenceScopes: { agents: { dev: [] } } })), '`evidenceScopes.agents.dev`');
+  hasError(errorsOf(minimal({ evidenceScopes: { other: [] } })), '`evidenceScopes`', '"other"');
+  hasError(errorsOf(minimal({ versionSensitive: ['Dev'] })), '`versionSensitive`');
+});
+
+test('evidence if', () => {
+  const evidenceIf = { changed: { 'dep-audit': ['package.json'] }, profile: { tester: { profile: 'tests.required', default: true } } };
+  loadWorkflow(minimal({ phases: [agent('draft', { evidenceIf })] }));
+  const withoutProfile = { profile: { tester: { path: 'tests.required', default: true } } };
+  hasError(errorsOf(minimal({ phases: [agent('draft', { evidenceIf: withoutProfile })] })), 'phase "draft"', '`evidenceIf`', 'profile.tester');
+  hasError(errorsOf(minimal({ phases: [agent('draft', { evidenceIf: { changed: { x: [] } } })] })), '`evidenceIf`', 'changed.x');
+  hasError(errorsOf(minimal({ phases: [agent('draft', { evidenceIf: {} })] })), '`evidenceIf`');
+});
+
+test('freeze: version-only without hooks', () => {
+  hasError(errorsOf(minimal({ freeze: { versionOnly: ['package.json'] } })), '`freeze.versionOnly`', '`normalizeVersion`');
+  const wf = loadWorkflow(minimal({ freeze: { allowed: ['docs/**'], versionOnly: ['package.json'] }, hooks: 'hooks.mjs' }));
+  assert.deepEqual(wf.freeze, { allowed: ['docs/**'], versionOnly: ['package.json'] });
+  assert.equal(wf.hooks, 'hooks.mjs');
+  hasError(errorsOf(minimal({ freeze: { allowed: [] } })), '`freeze.allowed`');
+});
+
+test('freeze: since a gate that doesn\'t freeze', () => {
+  const flow = (approve, release) => minimal({ phases: [agent('draft'), approve, release] });
+  loadWorkflow(flow(gate('approve', { freezesCode: true }), agent('release', { checkFrozenSince: 'approve' })));
+  hasError(errorsOf(flow(gate('approve'), agent('release', { checkFrozenSince: 'approve' }))), 'phase "release"', '`checkFrozenSince`');
+  hasError(errorsOf(minimal({ phases: [agent('release', { checkFrozenSince: 'approve' }), gate('approve', { freezesCode: true })] })), 'phase "release"', '`checkFrozenSince`');
+  hasError(errorsOf(flow(gate('approve', { freezesCode: true }), agent('release', { checkFrozenSince: 'draft' }))), '`checkFrozenSince`');
+});
+
+test('hooks: path outside', () => {
+  for (const bad of ['../hooks.mjs', '/abs/hooks.mjs', 'C:\\hooks.mjs', 'lib\\..\\..\\hooks.mjs']) hasError(errorsOf(minimal({ hooks: bad })), '`hooks`');
+  assert.equal(loadWorkflow(minimal({ hooks: 'lib/hooks.mjs' })).hooks, 'lib/hooks.mjs');
+});
+
+test('lanes: order', () => {
+  const lanes = { small: { phases: ['draft'] }, big: {} };
+  assert.deepEqual(loadWorkflow(minimal({ lanes })).laneOrder, ['small', 'big']);
+  assert.deepEqual(loadWorkflow(minimal({ lanes, laneOrder: ['big', 'small'] })).laneOrder, ['big', 'small']);
+  hasError(errorsOf(minimal({ lanes, laneOrder: ['small'] })), '`laneOrder`');
+  hasError(errorsOf(minimal({ lanes, laneOrder: ['small', 'big', 'huge'] })), '`laneOrder`');
+  hasError(errorsOf(minimal({ lanes, laneOrder: ['small', 'small'] })), '`laneOrder`');
+});
+
+test('lanes: signoffs', () => {
+  const phases = [agent('draft'), gate('approve'), agent('code')];
+  const lanes = (lane) => minimal({ phases, lanes: { quick: { phases: ['draft', 'code'] }, big: lane } });
+  const wf = loadWorkflow(lanes({ signoffs: { approve: ['consumers'] }, inputs: { bump: 'major' } }));
+  assert.deepEqual(wf.lanes.big.signoffs, { approve: ['consumers'] });
+  assert.deepEqual(wf.lanes.big.inputs, { bump: 'major' });
+  hasError(errorsOf(lanes({ signoffs: { code: ['consumers'] } })), 'lane "big"', '"code"', 'gate');
+  hasError(errorsOf(lanes({ signoffs: { approve: ['Consumers'] } })), 'lane "big"', 'signoffs.approve');
+  hasError(errorsOf(minimal({ phases, lanes: { quick: { phases: ['draft', 'code'], signoffs: { approve: ['consumers'] } } } })), 'lane "quick"', '"approve"');
+  hasError(errorsOf(lanes({ inputs: { bump: null } })), 'lane "big"', '`inputs`');
+});
+
+test('phases: files except lanes', () => {
+  const draft = (extra) => agent('draft', { files: ['notes.md'], ...extra });
+  const lanes = { audit: {}, change: {} };
+  loadWorkflow(minimal({ lanes, phases: [draft({ filesExceptLanes: ['audit'] })] }));
+  hasError(errorsOf(minimal({ lanes, phases: [draft({ filesExceptLanes: ['nope'] })] })), 'phase "draft"', '"nope"');
+  hasError(errorsOf(minimal({ lanes, phases: [agent('draft', { filesExceptLanes: ['audit'] })] })), 'phase "draft"', 'needs `files`');
+});
+
+test('phases: on fail without a return', () => {
+  const phases = [agent('code'), agent('audit', { onFail: 'return' })];
+  hasError(errorsOf(minimal({ phases })), 'phase "audit"', '`onFail`');
+  loadWorkflow(minimal({ phases, returns: { audit: 'code' } }));
+  hasError(errorsOf(minimal({ phases: [agent('code'), gate('approve', { onFail: 'stay' })] })), 'phase "approve"', 'onFail');
+  hasError(errorsOf(minimal({ phases: [agent('code', { onFail: 'retry' })] })), 'phase "code"', '`onFail`');
+  hasError(errorsOf(minimal({ phases: [agent('code', { preCheck: 'all' })] })), 'phase "code"', '`preCheck`');
+});
+
+test('close: evidence', () => {
+  assert.deepEqual(loadWorkflow(minimal({ close: { agent: 'archiver', evidence: ['archiver'] } })).close.evidence, ['archiver']);
+  hasError(errorsOf(minimal({ close: { agent: 'archiver', evidence: [] } })), '`close.evidence`');
+});
+
 test('examples load', async () => {
   const dir = join(import.meta.dirname, '..', 'examples');
   const files = (await readdir(dir)).filter((f) => f.endsWith('.workflow.json'));
