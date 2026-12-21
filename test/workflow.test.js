@@ -302,3 +302,69 @@ test('per task: group left empty', () => {
   hasError(errorsOf(minimal({ unit: 'task', phases })), 'lane "default"', '"each"', 'no phases left');
   assert.deepEqual(ids(resolve(loadWorkflow(minimal({ phases })), 'default').phases), ['draft']);
 });
+
+test('returns: goes forward', () => {
+  hasError(errorsOf(taskFlow({ returns: { code: 'audit' } })), '"code"', '"audit"', 'only goes back');
+  hasError(errorsOf(taskFlow({ returns: { code: 'code' } })), '"code"', 'only goes back');
+});
+
+test('returns: declared target dropped', () => {
+  const phases = [agent('write'), agent('draft-tests', { when: { tests: 'first' } }), gate('review')];
+  const file = minimal({ phases, returns: { review: 'draft-tests' } });
+  assert.deepEqual(resolve(loadWorkflow({ ...file, tests: 'after' }), 'default').returns, { review: 'write' });
+  assert.deepEqual(resolve(loadWorkflow({ ...file, tests: 'first' }), 'default').returns, { review: 'draft-tests' });
+});
+
+test('returns: inside a group, and from a dropped source', () => {
+  const group = { id: 'each', name: 'Each', type: 'per-task', phases: [agent('code'), agent('lint', { when: { tests: 'first' } }), agent('review')] };
+  const file = minimal({ unit: 'task', phases: [agent('plan'), group, gate('ok')], returns: { review: 'lint', ok: 'plan' },
+    lanes: { full: {}, quick: { phases: ['each'] } } });
+  assert.deepEqual(resolve(loadWorkflow(file), 'full').returns, { review: 'code', ok: 'plan' });
+  assert.deepEqual(resolve(loadWorkflow(file), 'quick').returns, { review: 'code' }, 'ok is not in the quick lane');
+});
+
+test('returns: nothing left', () => {
+  const phases = [agent('draft-tests', { when: { tests: 'first' } }), gate('review')];
+  hasError(errorsOf(minimal({ phases, returns: { review: 'draft-tests' } })), 'lane "default"', 'phase "review"', 'no phase left');
+});
+
+test('returns: into a group', () => {
+  hasError(errorsOf(taskFlow({ returns: { 'approve-merge': 'code' } })), '"approve-merge"', '"code"', 'return to "each-task"');
+  const flow = resolve(loadWorkflow(taskFlow({ returns: { 'approve-merge': 'each-task', audit: 'code', checks: 'code' } })), 'fix');
+  assert.deepEqual(flow.returns, { 'approve-merge': 'each-task', audit: 'code', checks: 'code' });
+});
+
+test('returns: out of a group', () => {
+  hasError(errorsOf(taskFlow({ returns: { audit: 'propose' } })), '"audit"', '"each-task"', 'not "propose"');
+});
+
+test('returns: null is a mistake, not an empty map', () => {
+  hasError(errorsOf(minimal({ returns: null })), '`returns`');
+});
+
+test('tests first: code before the test', () => {
+  const file = taskFlow();
+  file.phases[2].phases[0].role = 'code';
+  file.phases[2].phases[1].role = 'test';
+  hasError(errorsOf(file), 'lane "change"', 'role "test"');
+  const noTest = taskFlow({ unit: 'change' });
+  noTest.phases[2].phases.shift();
+  hasError(errorsOf(noTest), 'lane "fix"', 'phase "code"');
+});
+
+test('no SDD: OpenSpec file', () => {
+  const phases = [agent('draft', { files: ['openspec/changes/{changeId}/proposal.md'] })];
+  hasError(errorsOf(minimal({ sdd: 'none', phases })), 'phase "draft"', '"none"');
+  assert.doesNotThrow(() => loadWorkflow(minimal({ sdd: 'none', phases: [agent('draft', { files: ['openspec/x.md'], when: { sdd: 'openspec' } }), agent('other')] })));
+});
+
+test('no SDD: close check', () => {
+  const close = { agent: 'planner', check: { exists: ['openspec/changes/archive/*-{changeId}'] } };
+  hasError(errorsOf(minimal({ sdd: 'none', close })), '`close.check.exists`');
+  hasError(errorsOf(minimal({ sdd: 'none', close: { agent: 'planner', check: { absent: ['./x/../openspec/changes/{changeId}'] } } })), '`close.check.absent`');
+  assert.doesNotThrow(() => loadWorkflow(minimal({ sdd: 'none', close: { agent: 'planner', check: { exists: ['docs/{changeId}.md'] } } })));
+});
+
+test('no SDD: tasks', () => {
+  hasError(errorsOf(taskFlow({ sdd: 'none' })), '`unit`', '"task"', '"none"');
+});
