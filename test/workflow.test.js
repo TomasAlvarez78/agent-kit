@@ -146,3 +146,28 @@ test('fixed rules: adding protected branches', () => {
   assert.deepEqual(loadWorkflow(minimal({ protectedBranches: ['develop'] })).protectedBranches, ['main', 'master', 'develop']);
   assert.deepEqual(loadWorkflow(minimal({ protectedBranches: ['main', 'develop'] })).protectedBranches, ['main', 'master', 'develop']);
 });
+
+test('state dir: path outside or reserved', () => {
+  for (const stateDir of ['../state', 'a/../../state', '/tmp/state', 'C:\\state', '.', './', '.git/state', '.git', '.agents/skills', '.agents\\skills\\x', '',
+    'C:state', 'C:..', 'c:.git', '.GIT/state', '.Agents/SKILLS', 'a/../b', null]) {
+    hasError(errorsOf(minimal({ stateDir })), '`stateDir`');
+  }
+  assert.equal(loadWorkflow(minimal({ stateDir: '.agents\\demo\\' })).stateDir, '.agents/demo');
+  assert.equal(loadWorkflow(minimal({ stateDir: './.state' })).stateDir, '.state');
+});
+
+test('state dir: reserved name', () => {
+  hasError(errorsOf(minimal({ name: 'skills' })), '`name`', '.agents/skills/');
+});
+
+test('agy: settings', () => {
+  const { audit } = loadWorkflow(minimal({ auditor: 'agy' }));
+  assert.deepEqual(audit, { tool: 'agy', args: ['--mode', 'plan', '--sandbox'], copy: 'git-archive' });
+  assert.throws(() => { audit.args.push('--dangerously-skip-permissions'); }, TypeError);
+  assert.throws(() => { audit.copy = 'none'; }, TypeError);
+  assert.equal(loadWorkflow(minimal()).audit, null);
+});
+
+test("agy: args can't be changed", () => {
+  hasError(errorsOf(minimal({ auditor: 'agy', audit: { args: [] } })), '`audit`', 'unknown');
+});
