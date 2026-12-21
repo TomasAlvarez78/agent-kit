@@ -189,17 +189,22 @@ Tested by: test/engine/govern.test.js "reject: default return in a short lane", 
 ### Requirement: A failed phase can go back by itself
 A phase with `onFail` "return" SHALL, when its completion is refused because its own evidence is `fail` (a KO), go
 back to the lane's resolved return for it, record the KO, and clear the phases from the target on, as a rejection
-does. Without `onFail`, a refused completion SHALL stay in the phase.
+does. Once its KO exceed `maxRetries`, it SHALL stay in the phase instead, so a person is asked. Without `onFail`, a
+refused completion SHALL stay in the phase.
 
 #### Scenario: Audit sends the task back
 - **WHEN** an audit phase with `onFail` "return" and a return to the code phase is completed with `fail` evidence
 - **THEN** the change is in the code phase, and the history has a KO for the audit phase
 
+#### Scenario: Over the limit, it stays
+- **WHEN** `maxRetries` is 2 and the audit phase gets its third KO in a row
+- **THEN** the change stays in the audit phase, and `next` has `askPerson: true`
+
 #### Scenario: Default stays
 - **WHEN** a phase without `onFail` is completed with `fail` evidence
 - **THEN** the change stays in that phase
 
-Tested by: test/engine/govern.test.js "on fail: audit sends the task back", "on fail: default stays"
+Tested by: test/engine/govern.test.js "on fail: audit sends the task back", "on fail: over the limit, it stays", "on fail: default stays"
 
 ### Requirement: Code is frozen after a freezing gate
 After a gate with `freezesCode` is approved, completing a phase with `checkFrozenSince` and running `audit` SHALL
@@ -299,7 +304,8 @@ Tested by: test/engine/evidence.test.js "stamp", "history", "version-sensitive a
 
 ### Requirement: Phases per task
 With `unit` "task", the engine SHALL run the per-task group once per task of `tasks.md` (one task without it), and
-`next` SHALL show the current task. The group's evidence SHALL go in `runs/<change>/task-<id>/`. An earlier task's
+`next` SHALL show the current task. The group's evidence SHALL go in `runs/<change>/task-<id>/`, which `evidence
+verify` also reads. An earlier task's
 evidence SHALL be superseded: checked for presence and status, not freshness, while the latest task's is checked
 fully. A return to the group's id SHALL resume at the first unchecked task.
 

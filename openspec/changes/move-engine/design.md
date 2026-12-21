@@ -81,7 +81,8 @@ A test of the pack fails when the copy differs from what that commit had.
   `verify` reads only the top folder, as before.
 - **Per task:** evidence of a per-task group's phases goes in `runs/<change>/task-<id>/` (`evidence write --task`),
   so a task never reuses another task's evidence. Evidence of other phases stays in `runs/<change>/`. Once a later
-  task starts, an earlier task's evidence is superseded: later work is expected to change its files, so gates,
+  task starts, an earlier task's evidence is superseded (every task folder counts, whether or not the task is checked
+  in `tasks.md`): later work is expected to change its files, so gates,
   `preCheck` and `audit` check it for presence and status only, and check the latest task's evidence fully.
 - **Check phases** leave evidence like agents do: stamped (default scope), and moved to `history/` when replaced.
   `next` on a check phase says the engine runs it on `complete`.
@@ -119,7 +120,9 @@ the project folder. The exit codes and the last 200 lines of output become the e
 ### A failed phase going back
 
 A refused completion stays in its phase, as today. A phase with `onFail: "return"` instead goes back to its resolved
-return when its own evidence is `fail`, records a KO, and clears the phases after the target, like a rejection. This
+return when its own evidence is `fail`, records a KO, and clears the phases from the target on, like a rejection.
+Once that phase's KO exceed `maxRetries` it stays instead, so `next` asks a person at once rather than after one more
+round. This
 is how an audit's KO sends a task back to its code phase without a person. Gates still need a person.
 
 ### Lane inputs and sign-offs

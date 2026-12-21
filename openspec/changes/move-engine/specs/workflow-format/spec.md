@@ -102,7 +102,7 @@ Tested by: test/workflow.test.js "lanes: order", "lanes: signoffs"
 ### Requirement: More phase settings
 A phase SHALL accept `filesExceptLanes` (declared lanes where its `files` aren't required), `preCheck`
 ("evidence-verify", to verify all evidence before the phase) and `onFail` ("return" or "stay", default "stay"). A
-phase with `onFail` "return" SHALL have an entry in `returns`. `close` SHALL accept `evidence`, a non-empty list of
+phase with `onFail` "return" SHALL have an entry in `returns`, and `onFail` SHALL only be on agent and check phases. `close` SHALL accept `evidence`, a non-empty list of
 evidence names required to close.
 
 #### Scenario: Unknown lane in filesExceptLanes
