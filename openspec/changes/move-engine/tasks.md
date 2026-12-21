@@ -2,7 +2,7 @@
 
 ## 1. The new workflow fields
 
-- [ ] 1.1 Add the new fields to `lib/workflow.mjs`, checking shapes only: profile values, `profile`, `paths` and their placeholders, `ignore`, `scopeIgnore`, `evidenceScopes`, `versionSensitive`, `evidenceIf`, `freeze`, `hooks`, `laneOrder`, lane `inputs` and `signoffs`, phase `filesExceptLanes` / `preCheck` / `checkFrozenSince`, `close.evidence`. Verify with the tests of the `workflow-format` delta in `test/workflow.test.js`
+- [ ] 1.1 Add the new fields to `lib/workflow.mjs`, checking shapes only: profile values, `profile`, `paths` and their placeholders, `ignore`, `scopeIgnore`, `evidenceScopes`, `versionSensitive`, `evidenceIf`, `freeze`, `hooks`, `laneOrder`, lane `inputs` and `signoffs`, phase `filesExceptLanes` / `preCheck` / `onFail` / `checkFrozenSince`, `close.evidence`. Verify with the tests of the `workflow-format` delta in `test/workflow.test.js`
 
 ## 2. Loading a flow and its messages
 
@@ -16,9 +16,9 @@
 ## 4. The state machine
 
 - [ ] 4.1 Add `engine/govern.mjs`, `bin/govern.mjs` and the made-up pack's CLI, with `start`, `status` and `next`. Verify with the "start", "status" and "next" tests in `test/engine/govern.test.js`
-- [ ] 4.2 Add `complete` (with `preCheck`, `filesExceptLanes` and check phases), conditional evidence, `except`, `approve` with sign-offs, `reject` and `lane`. Verify with the "complete", "check", "except", "evidence if", "gates", "reject" and "lane" tests
+- [ ] 4.2 Add `complete` (with `preCheck`, `filesExceptLanes` and check phases), conditional evidence, `except`, `approve` with sign-offs, `reject`, `onFail` and `lane`. Verify with the "complete", "check", "except", "evidence if", "gates", "reject", "on fail" and "lane" tests
 - [ ] 4.3 Add freezing, `scope`, `close` and `audit`. Verify with the "freeze", "scope", "close" and "audit" tests
-- [ ] 4.4 Add per-task phases (with evidence per task) and the retry limit. Verify with the "per task" and "retries" tests
+- [ ] 4.4 Add per-task phases (evidence per task, earlier tasks' evidence superseded) and the retry limit. Verify with the "per task" and "retries" tests
 
 ## 5. The board
 

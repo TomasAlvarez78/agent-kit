@@ -9,7 +9,7 @@ at gates, returns, frozen code, closing and auditing. No model decides whether a
 
 ### Requirement: Loading a project's flow
 The engine SHALL use the pack's flow, replaced by `<project>/<stateDir>/workflow.json` when that file exists. The
-replacement SHALL be checked the same way and SHALL NOT set `hooks`: hooks always come from the pack. Profile values
+replacement SHALL NOT set `hooks`; it SHALL be checked with the pack's `hooks`, which always apply. Profile values
 SHALL be resolved against `<stateDir>/<profile>` and then checked as plain values, and `main` and `master` SHALL stay
 protected whatever the profile says.
 
@@ -17,16 +17,16 @@ protected whatever the profile says.
 - **WHEN** the project has its own `workflow.json` in `stateDir` with one more lane
 - **THEN** `start` accepts that lane
 
-#### Scenario: Override with hooks
-- **WHEN** the project's `workflow.json` sets `hooks`
-- **THEN** every command fails, and the message says hooks come from the pack
+#### Scenario: Override and hooks
+- **WHEN** the project's `workflow.json` uses `freeze.versionOnly` without `hooks`, in a pack that has hooks
+- **THEN** it loads with the pack's hooks, and the same file setting `hooks` makes every command fail
 
 #### Scenario: Profile values
 - **WHEN** the profile sets `git.protectedBranches` to ["release"] and the flow reads `protectedBranches` from it, and
   sets the base branch path to 42
 - **THEN** the protected branches are `main`, `master` and `release`, and the bad base branch is reported
 
-Tested by: test/engine/context.test.js "project override", "override with hooks", "profile values"
+Tested by: test/engine/context.test.js "project override", "override and hooks", "profile values"
 
 ### Requirement: Start a change
 `start` SHALL create the record `<stateDir>/governance/<id>.json` in the first phase of the chosen lane. With `ticket`
@@ -153,7 +153,8 @@ change of only the version. `evidenceIf.profile` SHALL require it when the profi
 Tested by: test/engine/govern.test.js "evidence if: changed file", "evidence if: version-only change", "evidence if: profile switch"
 
 ### Requirement: Gates are decided by a person
-`approve` and `reject` SHALL need `--by`, and SHALL refuse a name that is an agent of the flow. `approve` SHALL refuse
+`approve` and `reject` SHALL need `--by`, and SHALL refuse a name that is an agent of the flow: any `agent`,
+`steps` entry, evidence name, the close agent or the auditor. `approve` SHALL refuse
 while an evidence of the phases in `summaryOf` is missing, stale or failed, and while a sign-off of the lane for that
 gate is missing (`--<name> <text>`).
 
@@ -185,11 +186,26 @@ phase outside the lane. Phases from the target on SHALL be pending again, keepin
 
 Tested by: test/engine/govern.test.js "reject: default return in a short lane", "reject: going forward"
 
+### Requirement: A failed phase can go back by itself
+A phase with `onFail` "return" SHALL, when its completion is refused because its own evidence is `fail` (a KO), go
+back to the lane's resolved return for it, record the KO, and clear the phases from the target on, as a rejection
+does. Without `onFail`, a refused completion SHALL stay in the phase.
+
+#### Scenario: Audit sends the task back
+- **WHEN** an audit phase with `onFail` "return" and a return to the code phase is completed with `fail` evidence
+- **THEN** the change is in the code phase, and the history has a KO for the audit phase
+
+#### Scenario: Default stays
+- **WHEN** a phase without `onFail` is completed with `fail` evidence
+- **THEN** the change stays in that phase
+
+Tested by: test/engine/govern.test.js "on fail: audit sends the task back", "on fail: default stays"
+
 ### Requirement: Code is frozen after a freezing gate
 After a gate with `freezesCode` is approved, completing a phase with `checkFrozenSince` and running `audit` SHALL
-report every file that changed since the approval, except files in `freeze.allowed`, files in `ignore`, and
-`versionOnly` files whose only change is the version. The engine's own `runs/` and `governance/` folders are the only
-other files left out. It SHALL still find changes after the branch is merged into the base branch.
+report every file changed since the approval, except `freeze.allowed`, `ignore`, `versionOnly` files changed only in
+their version, and the engine's own `runs/` and `governance/`. It SHALL still find changes after a merge into the base
+branch. A lane without the freezing gate has nothing to check.
 
 #### Scenario: Version bump allowed
 - **WHEN** only the version changes in a `versionOnly` file after the gate
@@ -261,7 +277,8 @@ exceptions; and exit 1 when there is any.
 Tested by: test/engine/govern.test.js "audit: clean after closing", "audit: problems found"
 
 ### Requirement: Evidence is stamped, written and kept
-`evidence stamp` SHALL show the stamp of an agent's scope. `evidence write` SHALL stamp the evidence with the hashes
+`evidence stamp` SHALL show the stamp of an agent's scope. `evidence write` (with `--task <id>` for per-task
+evidence) SHALL stamp the evidence with the hashes
 of its agent's scope, masking the version unless the agent is `versionSensitive`, and SHALL move a previous evidence of
 the same agent into `history/` under a name that is unique and valid on every system. `evidence verify` SHALL report
 each evidence as valid or not, and fresh or stale.
@@ -281,20 +298,24 @@ each evidence as valid or not, and fresh or stale.
 Tested by: test/engine/evidence.test.js "stamp", "history", "version-sensitive agent"
 
 ### Requirement: Phases per task
-With `unit` "task", the engine SHALL run the per-task group once per task of the change's `tasks.md` (one task when
-there is none), and `next` SHALL show the current task with its test exception. Evidence of the group's phases SHALL
-go in `runs/<change>/task-<id>/`, so one task's evidence never counts for another. A return to the group's id SHALL
-resume at the first unchecked task.
+With `unit` "task", the engine SHALL run the per-task group once per task of `tasks.md` (one task without it), and
+`next` SHALL show the current task. The group's evidence SHALL go in `runs/<change>/task-<id>/`. An earlier task's
+evidence SHALL be superseded: checked for presence and status, not freshness, while the latest task's is checked
+fully. A return to the group's id SHALL resume at the first unchecked task.
 
 #### Scenario: Two tasks
 - **WHEN** `tasks.md` has two unchecked tasks and the group's phases complete for task 1
 - **THEN** `next` shows task 2, and task 1's evidence doesn't complete task 2's phases
 
+#### Scenario: Earlier task's evidence at the gate
+- **WHEN** task 2 changed files in task 1's scope, and the gate after the group is approved
+- **THEN** task 1's evidence doesn't block it, and task 2's evidence is checked for freshness
+
 #### Scenario: Return to the group
 - **WHEN** the gate after the group returns to it and task 1 is checked
 - **THEN** the group starts again at task 2
 
-Tested by: test/engine/govern.test.js "per task: two tasks", "per task: return to the group"
+Tested by: test/engine/govern.test.js "per task: two tasks", "per task: earlier task's evidence at the gate", "per task: return to the group"
 
 ### Requirement: Retry limit
 A KO SHALL be a refused completion of a phase. When a phase has more KO in a row than `maxRetries` (counting since it

@@ -51,7 +51,9 @@ A test of the pack fails when the copy differs from what that commit had.
 
 1. Read the pack's `workflow.json` with `loadWorkflow`. The loader checks shapes only: it never reads a profile.
 2. If `<project>/<stateDir>/workflow.json` exists, it replaces the pack's file, as a project-level override. It is
-   checked the same way, and may not set `hooks`: a project can't make the engine run its own code.
+   checked the same way with the pack's `hooks`, and may not set its own: the version rule belongs to the pack, so it
+   stays the same as the pack's other files. (The project's own commands in `checks` do run: the project is the
+   user's repository.)
 3. Read the profile, `<stateDir>/<profile>` (default `profile.json`), or `{}`.
 4. Resolve values written as `{ "profile": "a.b", "default": … }` against the profile: `baseBranch`,
    `protectedBranches`, `maxMinutes`, path variables and `evidenceIf.profile`. Each resolved value is checked as a
@@ -77,8 +79,12 @@ A test of the pack fails when the copy differs from what that commit had.
 - **History:** `write` moves the previous `<agent>.json` and `.md` into `history/` before writing the new one, named
   `<agent>.<generatedAt with ":" and "." replaced by "-">[.<n>].json|md`, adding a counter when the name is taken.
   `verify` reads only the top folder, as before.
-- **Per task:** evidence of a per-task group's phases goes in `runs/<change>/task-<id>/`, so a task never reuses
-  another task's evidence. Evidence of other phases stays in `runs/<change>/`.
+- **Per task:** evidence of a per-task group's phases goes in `runs/<change>/task-<id>/` (`evidence write --task`),
+  so a task never reuses another task's evidence. Evidence of other phases stays in `runs/<change>/`. Once a later
+  task starts, an earlier task's evidence is superseded: later work is expected to change its files, so gates,
+  `preCheck` and `audit` check it for presence and status only, and check the latest task's evidence fully.
+- **Check phases** leave evidence like agents do: stamped (default scope), and moved to `history/` when replaced.
+  `next` on a check phase says the engine runs it on `complete`.
 
 ### Freezing
 
@@ -109,6 +115,12 @@ block anything; a person decides.
 Completing a `check` phase runs its `command`, or each of `checks`, with `spawnSync` and the shell of the system, in
 the project folder. The exit codes and the last 200 lines of output become the evidence `<phase id>` (`pass` or
 `fail`). Only `checks` and `command` from the pack's flow, or the project's override, are ever run.
+
+### A failed phase going back
+
+A refused completion stays in its phase, as today. A phase with `onFail: "return"` instead goes back to its resolved
+return when its own evidence is `fail`, records a KO, and clears the phases after the target, like a rejection. This
+is how an audit's KO sends a task back to its code phase without a person. Gates still need a person.
 
 ### Lane inputs and sign-offs
 

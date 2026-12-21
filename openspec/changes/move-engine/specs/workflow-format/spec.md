@@ -100,16 +100,21 @@ order. A lane SHALL accept `inputs`, an object of strings passed as they are to 
 Tested by: test/workflow.test.js "lanes: order", "lanes: signoffs"
 
 ### Requirement: More phase settings
-A phase SHALL accept `filesExceptLanes` (declared lanes where its `files` aren't required) and `preCheck`
-("evidence-verify", to verify all evidence before the phase). `close` SHALL accept `evidence`, a non-empty list of
+A phase SHALL accept `filesExceptLanes` (declared lanes where its `files` aren't required), `preCheck`
+("evidence-verify", to verify all evidence before the phase) and `onFail` ("return" or "stay", default "stay"). A
+phase with `onFail` "return" SHALL have an entry in `returns`. `close` SHALL accept `evidence`, a non-empty list of
 evidence names required to close.
 
 #### Scenario: Unknown lane in filesExceptLanes
 - **WHEN** `filesExceptLanes` names a lane that isn't declared
 - **THEN** loading fails
 
+#### Scenario: On fail without a return
+- **WHEN** a phase has `onFail` "return" and no `returns` entry
+- **THEN** loading fails, and the message names the phase
+
 #### Scenario: Close evidence
 - **WHEN** `close.evidence` is ["archiver"]
 - **THEN** the loaded close has it, and `close.evidence: []` is rejected
 
-Tested by: test/workflow.test.js "phases: files except lanes", "close: evidence"
+Tested by: test/workflow.test.js "phases: files except lanes", "phases: on fail without a return", "close: evidence"
