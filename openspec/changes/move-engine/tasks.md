@@ -7,7 +7,7 @@
 ## 2. Loading a flow and its messages
 
 - [x] 2.1 Add `engine/context.mjs` (flow, project override without hooks, profile, resolved and re-checked values, hooks, path variables) and the made-up pack's `workflow.json` and `hooks.mjs` in `test/fixtures/demo-pack/`. Verify with `test/engine/context.test.js`
-- [ ] 2.2 Add `engine/messages.mjs` with every text in `es` and `en`. Verify with `test/engine/messages.test.js`
+- [x] 2.2 Add `engine/messages.mjs` with every text in `es` and `en`. Verify with `test/engine/messages.test.js`
 
 ## 3. Evidence
 
