@@ -14,7 +14,7 @@
 ## 3. Small rules for the engine
 
 - [x] 3.1 Add `changeId` and `branchName` (ticket, change name or slug, Conventional Commits types), and `retryDecision`. Verify with the "id" and "retries" tests
-- [ ] 3.2 Add `lib/tasks.mjs` with `readTasks(markdown, workflow)`: id, text, done, test mode and reason of each task. Verify with `test/tasks.test.js`
+- [x] 3.2 Add `lib/tasks.mjs` with `readTasks(markdown, workflow)`: id, text, done, test mode and reason of each task. Verify with `test/tasks.test.js`
 
 ## 4. Examples and docs
 
