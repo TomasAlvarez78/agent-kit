@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeRepo, packFlow } from './helpers.mjs';
 
@@ -128,10 +128,10 @@ test('old records with numbers for phases', (t) => {
 
 // ---------- complete, gates, returns, lanes and exceptions
 
-/** Starts DEMO-1 in a lane of the made-up pack and brings it to `phase`, writing each phase's evidence. */
+/** Starts DEMO-1 in a lane of the made-up pack (unless started) and brings it to `phase`, writing each phase's evidence. */
 function walk(repo, lane, phase) {
-  const { gov, write, writeEv, record } = repo;
-  ok(gov('start', '--ticket', 'DEMO-1', '--lane', lane));
+  const { dir, gov, write, writeEv, record } = repo;
+  if (!existsSync(join(dir, '.demo/governance/DEMO-1.json'))) ok(gov('start', '--ticket', 'DEMO-1', '--lane', lane));
   const change = 'demo-1-new-thing';
   const evidenceOf = { propose: ['planner'], code: ['writer', 'tester'], build: ['builder'], review: ['reviewer'], release: ['releaser'] };
   for (;;) {
@@ -388,4 +388,139 @@ test('lane: every phase of the new lane done', (t) => {
   const r = repo.record('DEMO-1');
   assert.equal(r.status, 'ready-to-close');
   assert.equal(r.metrics.phases.review.visits, visits);
+});
+
+// ---------- freezing, scope, close and audit
+
+const bump = (repo, version) => {
+  repo.write('package.json', `{\n  "name": "demo-app",\n  "version": "${version}"\n}\n`);
+  repo.write('conf/app.yaml', `name: demo-app\nversion: ${version}\n`);
+};
+/** Archives the change the way the close agent would, and leaves its evidence. */
+function archive(repo, change) {
+  mkdirSync(join(repo.dir, `openspec/changes/archive/2026-12-21-${change}`), { recursive: true });
+  rmSync(join(repo.dir, `openspec/changes/${change}`), { recursive: true, force: true });
+  repo.writeEv(change, 'planner-archive');
+}
+
+test('freeze: version bump allowed', (t) => {
+  const repo = makeRepo(t);
+  const change = walk(repo, 'full', 'release');
+  bump(repo, '1.0.1');
+  repo.write('README.md', '# Demo\n\nNow with notes.\n');
+  repo.writeEv(change, 'releaser');
+  assert.equal(ok(repo.gov('complete', 'release')).nextPhase, 'accept');
+});
+
+test('freeze: other change refused', (t) => {
+  const repo = makeRepo(t);
+  const change = walk(repo, 'full', 'release');
+  repo.writeEv(change, 'releaser');
+  repo.write('package.json', '{\n  "name": "evil-app",\n  "version": "1.0.0"\n}\n');
+  assert.ok(refusal(repo.gov('complete', 'release')).missing.includes('package.json changed after gate approve-merge was approved'));
+  repo.write('package.json', '{\n  "name": "demo-app",\n  "version": "1.0.0"\n}\n');
+  repo.write('.demo/profile.json', JSON.stringify({ git: { baseBranch: 'develop' }, hacked: true }));
+  assert.ok(refusal(repo.gov('complete', 'release')).missing.includes('.demo/profile.json changed after gate approve-merge was approved'));
+  // an ignored file never counts as changed (stamps still see it, so the evidence comes after)
+  repo.write('.demo/profile.json', JSON.stringify({ git: { baseBranch: 'develop' } }, null, 2));
+  repo.write('.idea/workspace.xml', '<x/>');
+  repo.writeEv(change, 'releaser');
+  ok(repo.gov('complete', 'release'));
+});
+
+test('freeze: after a merge', (t) => {
+  const repo = makeRepo(t);
+  walk(repo, 'full', 'code');
+  repo.write('src/app.js', 'export const app = 2;\n');
+  const change = walk(repo, 'full', null);
+  assert.ok(repo.record('DEMO-1').gates.find((g) => g.phase === 'approve-merge').snapshot['src/app.js']);
+  archive(repo, change);
+  ok(repo.gov('close'));
+  ok(repo.gov('audit'));
+  repo.run('git', ['add', '-A']);
+  repo.run('git', ['commit', '-q', '-m', 'feat: demo change']);
+  repo.run('git', ['switch', '-q', 'develop']);
+  assert.equal(repo.run('git', ['merge', '-q', '--no-ff', '-m', 'merge DEMO-1', 'DEMO-1/new-thing']).status, 0);
+  // the branch is in the base now, so nothing differs from it; the frozen file is still compared with the snapshot
+  ok(repo.gov('audit', '--ticket', 'DEMO-1'));
+  repo.write('src/app.js', 'export const app = 99;\n');
+  repo.run('git', ['commit', '-q', '-am', 'fix: later change']);
+  const after = refusal(repo.gov('audit', '--ticket', 'DEMO-1'));
+  assert.ok(after.issues.some((i) => i.includes('src/app.js')), after.issues.join('\n'));
+});
+
+test('scope: unmentioned file', (t) => {
+  const repo = makeRepo(t);
+  const change = walk(repo, 'full', 'code');
+  repo.write(`openspec/changes/${change}/tasks.md`, '- [ ] 1.1 Change src/app.js\n');
+  repo.write('src/app.js', 'export const app = 2;\n');
+  repo.write('test/app.test.js', 'ok\n');
+  ok(repo.gov('scope'));
+  repo.write('src/other.js', 'x\n');
+  const r = repo.gov('scope');
+  assert.equal(r.status, 1);
+  assert.deepEqual(json(r).unmapped, ['src/other.js']);
+});
+
+test('scope: without SDD', (t) => {
+  const flow = packFlow();
+  flow.sdd = 'none';
+  const propose = flow.phases.find((p) => p.id === 'propose');
+  delete propose.files;
+  delete propose.filesExceptLanes;
+  delete flow.close.check;
+  const repo = makeRepo(t, { flow });
+  ok(repo.gov('start', '--ticket', 'DEMO-1', '--lane', 'full'));
+  assert.match(refusal(repo.gov('scope')).refused, /doesn't use SDD/);
+});
+
+test('close: closing', (t) => {
+  const repo = makeRepo(t);
+  const change = walk(repo, 'full', null);
+  assert.equal(repo.record('DEMO-1').status, 'closing');
+  const n = ok(repo.gov('next'));
+  assert.deepEqual([n.agent, n.mode, n.evidence], ['planner', 'archive', ['planner-archive']]);
+  const early = refusal(repo.gov('close'));
+  assert.deepEqual(early.missing, ['missing evidence planner-archive.json', `openspec/changes/archive/*-${change} was not found`]);
+  archive(repo, change);
+  assert.equal(ok(repo.gov('close')).closed, 'DEMO-1');
+  assert.equal(repo.record('DEMO-1').status, 'closed');
+});
+
+test('close: check not met or too early', (t) => {
+  const flow = packFlow();
+  flow.close.check.absent = ['openspec/changes/{changeId}'];
+  const repo = makeRepo(t, { flow });
+  walk(repo, 'full', 'code');
+  assert.match(refusal(repo.gov('close')).refused, /closes only once the lane has ended/);
+  // a lane without a close step closes without checks
+  const look = makeRepo(t, { flow });
+  walk(look, 'look', null);
+  assert.equal(look.record('DEMO-1').status, 'ready-to-close');
+  assert.equal(ok(look.gov('close')).closed, 'DEMO-1');
+
+  const other = makeRepo(t, { flow });
+  const change = walk(other, 'full', null);
+  mkdirSync(join(other.dir, `openspec/changes/archive/2026-12-21-${change}`), { recursive: true });
+  other.writeEv(change, 'planner-archive');
+  assert.deepEqual(refusal(other.gov('close')).missing, [`openspec/changes/${change} still exists`]);
+});
+
+test('audit: clean after closing', (t) => {
+  const repo = makeRepo(t);
+  const change = walk(repo, 'full', null);
+  archive(repo, change);
+  ok(repo.gov('close'));
+  const a = ok(repo.gov('audit'));
+  assert.deepEqual(a.issues, []);
+});
+
+test('audit: problems found', (t) => {
+  const repo = makeRepo(t);
+  const change = walk(repo, 'full', 'build');
+  ok(repo.gov('except', '--rule', 'OLD-1', '--reason', 'was fine', '--by', 'alice', '--until', '2000-01-01'));
+  rmSync(join(repo.dir, `.demo/runs/${change}/writer.json`));
+  const a = refusal(repo.gov('audit'));
+  assert.ok(a.issues.includes(`phase code: missing evidence writer.json in .demo/runs/${change}/`), a.issues.join('\n'));
+  assert.ok(a.issues.includes('expired exceptions: OLD-1'), a.issues.join('\n'));
 });

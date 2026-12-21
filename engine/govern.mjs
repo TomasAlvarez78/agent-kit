@@ -9,15 +9,19 @@
 //   govern.mjs reject   <phase> --by <name> --reason .. [--to <phase>]
 //   govern.mjs lane     <lane> --by <name> [--reason ..]   moves up a lane (down needs --allow-downgrade)
 //   govern.mjs except   --rule ID --reason .. --by <name> [--scope file:line] [--until YYYY-MM-DD]
+//   govern.mjs scope                                       changed files that no task mentions
+//   govern.mjs close                                       closes the change, once its close checks hold
+//   govern.mjs audit                                       checks that every gate and evidence is consistent
 // Common options: --project <repo> (default cwd) · --json
 // Exit: 0 OK · 1 refused by the flow (missing evidence, gate, ...) · 2 usage error
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { allPhases, resolve, slug, WorkflowError } from '../lib/workflow.mjs';
 import { loadContext } from './context.mjs';
 import { runDir, verifyChange, writeEvidence } from './evidence.mjs';
-import { differsFromBase, freshness, gitIn, isOwnFile, legacyStamp, matchesAny } from './stamp.mjs';
+import { differsFromBase, freshness, gitIn, globRe, isOwnFile, legacyStamp, matchesAny, versionFiles } from './stamp.mjs';
 
 const BOOL_FLAGS = ['--json', '--allow-downgrade'];
 const TICKET = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
@@ -68,6 +72,26 @@ export async function run(argv, { workflow }) {
     const untracked = git('ls-files', '--others', '--exclude-standard') || '';
     return [...new Set([...tracked.split('\n'), ...untracked.split('\n')])]
       .filter((f) => f && !isOwnFile(ctx, f) && !matchesAny(wf.ignore, f));
+  }
+
+  const fileHash = (f) => { try { return createHash('sha256').update(readFileSync(join(PROJECT, f))).digest('hex').slice(0, 16); } catch { return 'deleted'; } };
+  const snapshot = () => Object.fromEntries(changedFiles().sort().map((f) => [f, fileHash(f)]));
+  /** The existing paths that match a pattern whose segments may hold * (no **), like archive/*-name. */
+  function globPaths(pattern) {
+    let found = [''];
+    for (const part of pattern.split('/')) {
+      const next = [];
+      for (const base of found) {
+        const dir = join(PROJECT, base);
+        const at = (name) => (base ? `${base}/${name}` : name);
+        if (!part.includes('*')) { if (existsSync(join(dir, part))) next.push(at(part)); continue; }
+        if (!existsSync(dir) || !statSync(dir).isDirectory()) continue;
+        const re = globRe(part);
+        for (const name of readdirSync(dir)) if (re.test(name)) next.push(at(name));
+      }
+      found = next;
+    }
+    return found;
   }
 
   // ---------- record
@@ -226,6 +250,30 @@ export async function run(argv, { workflow }) {
     return lines;
   }
 
+  // ---------- frozen code after a freezing gate
+  function frozenViolations(r, sincePhase) {
+    const gate = [...r.gates].reverse().find((g) => g.phase === sincePhase && g.decision === 'approved');
+    if (!gate?.snapshot) return [t('freeze.noApproval', { phase: sincePhase })];
+    const allowed = wf.freeze.allowed.map((g) => ctx.expand(g, { changeId: r.changeId }));
+    const versionOnly = new Set(versionFiles(ctx));
+    // the snapshot's files are hashed directly: after a merge into the base branch they leave the diff, and that
+    // doesn't mean they changed
+    const cur = { ...snapshot(), ...Object.fromEntries(Object.keys(gate.snapshot).map((f) => [f, fileHash(f)])) };
+    const issues = [];
+    for (const f of new Set([...Object.keys(gate.snapshot), ...Object.keys(cur)])) {
+      if (gate.snapshot[f] === cur[f]) continue;
+      if (versionOnly.has(f) ? onlyVersionChanged(f, gate) : matchesAny(allowed, f)) continue;
+      issues.push(t('freeze.changed', { file: f, phase: sincePhase }));
+    }
+    return issues;
+  }
+  function onlyVersionChanged(f, gate) {
+    const before = gate.contents?.[f];
+    if (before == null || !existsSync(join(PROJECT, f))) return false;
+    const after = readFileSync(join(PROJECT, f), 'utf8');
+    return ctx.normalizeVersion(f, before).trimEnd() === ctx.normalizeVersion(f, after).trimEnd();
+  }
+
   // ---------- fixed rules: a person decides
   const agents = new Set([
     ...allPhases(wf.phases).flatMap((p) => [p.agent, p.type === 'check' ? p.id : null, ...(p.steps || []), ...(p.evidence || []),
@@ -352,6 +400,8 @@ export async function run(argv, { workflow }) {
       if (d.type === 'gate') refuse(t('complete.isGate', { phase: p }));
       const problems = d.type === 'check' ? runChecks(r, d) : [];
       problems.push(...checkEvidence(r, p));
+      // a lane without the freezing gate has nothing frozen to check
+      if (d.checkFrozenSince && lanePhases(r).includes(d.checkFrozenSince)) problems.push(...frozenViolations(r, d.checkFrozenSince));
       if (d.preCheck === 'evidence-verify' && existsSync(runDir(ctx, r.changeId))) {
         for (const e of verifyChange(ctx, r.changeId)) {
           if (e.auxiliary || (e.valid && !e.stale) || requiredEvidence(r, p).includes(e.agent)) continue;
@@ -397,6 +447,12 @@ export async function run(argv, { workflow }) {
       const st = legacyStamp(ctx);
       const g = { phase: p, decision: 'approved', by, at: now(), commit: st.head, diffHash: st.diffHash, notes: opt('--notes') || '',
         ...Object.fromEntries(signoffs.map((name) => [name, opt(`--${name}`)])) };
+      if (d.freezesCode) {
+        g.snapshot = snapshot();
+        // the version files are kept whole even when they don't differ from the base yet, so a later bump can pass
+        const kept = [...new Set(versionFiles(ctx))].filter((f) => existsSync(join(PROJECT, f)));
+        g.contents = Object.fromEntries(kept.map((f) => [f, readFileSync(join(PROJECT, f), 'utf8')]));
+      }
       r.gates.push(g);
       log(r, 'gate-approved', { phase: p, by });
       finishPhase(r, p);
@@ -449,6 +505,77 @@ export async function run(argv, { workflow }) {
       log(r, 'exception-added', { rule, by });
       save(r);
       out({ ok: true, exception: rule });
+    }
+    case 'scope': {
+      if (wf.sdd === 'none') refuse(t('scope.noSdd'));
+      const r = load(recordId());
+      const folder = `openspec/changes/${r.changeId}`;
+      const docs = ['tasks.md', 'design.md', 'proposal.md'].map((f) => join(PROJECT, folder, f)).filter(existsSync)
+        .map((f) => readFileSync(f, 'utf8')).join('\n');
+      if (!docs) refuse(t('scope.noDocs', { change: r.changeId }));
+      const changed = changedFiles();
+      const unmapped = changed.filter((f) => !f.startsWith(`${folder}/`) && !matchesAny(wf.scopeIgnore, f)).filter((f) => {
+        const base = f.split('/').pop();
+        const stem = base.replace(/\.[^.]+$/, '') || base;
+        return !docs.includes(f) && !docs.includes(base) && !docs.includes(stem);
+      });
+      out({ ok: unmapped.length === 0, changed: changed.length, unmapped, note: t(unmapped.length ? 'scope.unmapped' : 'scope.ok') }, unmapped.length ? 1 : 0);
+    }
+    case 'close': {
+      const r = load(recordId());
+      if (!['closing', 'ready-to-close'].includes(r.status)) refuse(t('close.tooEarly', { status: r.status }));
+      const problems = [];
+      const close = flowOf(r).close;
+      if (close) {
+        for (const agent of close.evidence || []) {
+          const e = readEvidence(r, agent);
+          if (e.missing) problems.push(t('close.missingEvidence', { agent }));
+          else if (e.invalid || !e.status) problems.push(t('evidence.contract', { agent }));
+          else if (['fail', 'blocked'].includes(e.status)) problems.push(t('close.badEvidence', { agent, status: e.status }));
+        }
+        for (const pattern of close.check?.exists || []) {
+          const path = ctx.expand(pattern, { changeId: r.changeId });
+          if (!globPaths(path).length) problems.push(t('close.notFound', { path }));
+        }
+        for (const pattern of close.check?.absent || []) {
+          const path = ctx.expand(pattern, { changeId: r.changeId });
+          if (globPaths(path).length) problems.push(t('close.stillThere', { path }));
+        }
+      }
+      if (problems.length) refuse(t('close.refused'), { missing: problems });
+      r.status = 'closed';
+      r.closedAt = now();
+      log(r, 'closed');
+      save(r);
+      out({ ok: true, closed: idOf(r) });
+    }
+    case 'audit': {
+      const r = load(recordId());
+      const issues = [];
+      const list = lanePhases(r);
+      const order = allPhases(wf.phases).map((x) => x.id);
+      const done = Object.entries(r.metrics.phases).filter(([, m]) => m.completedAt).map(([k]) => k);
+      for (const p of done) {
+        const d = phaseDef(r, p);
+        if (!d) continue;
+        if (d.type === 'gate' && !r.gates.some((g) => g.phase === p && g.decision === 'approved')) issues.push(t('audit.noApproval', { phase: p }));
+        if (d.type === 'agent' || d.type === 'check') {
+          // once closed, the change's own folders may have moved (an archive): only check freshness and files while open
+          const open = r.status !== 'closed';
+          for (const problem of checkEvidence(r, p, { requireFresh: open, checkFiles: open })) issues.push(t('audit.phaseProblem', { phase: p, problem }));
+        }
+      }
+      for (const g of r.gates.filter((x) => x.decision === 'approved')) {
+        if (!g.by) issues.push(t('audit.noApprover', { phase: g.phase }));
+        if (phaseDef(r, g.phase)?.freezesCode && (r.phase === null || order.indexOf(r.phase) > order.indexOf(g.phase))) issues.push(...frozenViolations(r, g.phase));
+      }
+      const outside = r.history.filter((h) => h.event === 'phase-entered').map((h) => h.phase).filter((p) => !list.includes(p));
+      if (outside.length) issues.push(t('audit.outOfLane', { phases: [...new Set(outside)].join(', ') }));
+      const expired = r.exceptions.filter((e) => e.until && e.until < now().slice(0, 10)).map((e) => e.rule);
+      if (expired.length) issues.push(t('audit.expired', { rules: expired.join(', ') }));
+      // a freezing gate approved twice (after a reject) reports each frozen file once
+      const unique = [...new Set(issues)];
+      out({ ok: unique.length === 0, [ID]: idOf(r), lane: r.lane, status: r.status, issues: unique }, unique.length ? 1 : 0);
     }
     default:
       usage(t('usage'));
