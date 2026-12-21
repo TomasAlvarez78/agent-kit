@@ -22,7 +22,7 @@
 
 ## 5. The board
 
-- [ ] 5.1 Add `engine/board.mjs`, `bin/board.mjs` and the made-up pack's CLI, reading names, limits and language from the flow, with `--once`. Verify with `test/engine/board.test.js`
+- [x] 5.1 Add `engine/board.mjs`, `bin/board.mjs` and the made-up pack's CLI, reading names, limits and language from the flow, with `--once`. Verify with `test/engine/board.test.js`
 
 ## 6. The existing pack (in its own repository, on a branch that isn't protected; each task one commit there, with the user's OK)
 

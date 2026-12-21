@@ -198,6 +198,7 @@ export const TEXTS = {
   'event.complete-refused': { es: 'El control no dejó completar la fase {phase}: {count} pendiente(s)', en: "The check didn't let phase {phase} complete: {count} left" },
   'event.gate-approved': { es: 'Fase {phase} aprobada por {by}', en: 'Phase {phase} approved by {by}' },
   'event.rejected': { es: 'Fase {phase} rechazada por {by}: {reason} → vuelve a {to}', en: 'Phase {phase} rejected by {by}: {reason} → back to {to}' },
+  'event.returned': { es: 'Fase {phase} falló: vuelve a {to}', en: 'Phase {phase} failed: back to {to}' },
   'event.lane-changed': { es: 'Carril cambiado{from}{to}{by}', en: 'Lane changed{from}{to}{by}' },
   'event.from': { es: ' de {lane}', en: ' from {lane}' },
   'event.to': { es: ' a {lane}', en: ' to {lane}' },
