@@ -3,7 +3,7 @@
 ## 1. Loading and checking workflow.json
 
 - [x] 1.1 Add `lib/workflow.mjs` with `loadWorkflow(json)`: defaults, documented fields only (top level, phases, lanes, `close`), types and allowed values, `x-` fields, phase types including `per-task`, duplicate and unknown ids, all errors reported together. Verify with the "defaults", "errors", "pack data" and "phase types" tests in `test/workflow.test.js`
-- [ ] 1.2 Add the fixed rules: frozen `fixedRules`, rejecting `fixedRules` in the file and `agent` or `steps` on a gate, and `main` and `master` always protected. Verify with the "fixed rules" tests
+- [x] 1.2 Add the fixed rules: frozen `fixedRules`, rejecting `fixedRules` in the file and `agent` or `steps` on a gate, and `main` and `master` always protected. Verify with the "fixed rules" tests
 - [ ] 1.3 Add the checks of `stateDir` and of the reserved name `skills`, and the agy audit settings. Verify with the "state dir" and "agy" tests
 
 ## 2. Resolving a flow

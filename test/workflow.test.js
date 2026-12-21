@@ -120,3 +120,29 @@ test('errors: phases without an id are not reported as duplicates', () => {
   const errors = errorsOf(minimal({ phases: [{ name: 'A', type: 'gate' }, { name: 'B', type: 'gate' }] }));
   assert.ok(!errors.some((m) => m.includes('twice')), errors.join('\n'));
 });
+
+test('fixed rules: file tries to set the rules', () => {
+  hasError(errorsOf(minimal({ fixedRules: { noPush: false } })), '`fixedRules`', 'belong to the engine');
+});
+
+test('fixed rules: agent on a gate', () => {
+  for (const extra of [{ agent: 'bot' }, { steps: ['bot'] }]) {
+    hasError(errorsOf(minimal({ phases: [agent('draft'), gate('ok', extra)] })), 'phase "ok"', 'decided by a person');
+  }
+});
+
+test("fixed rules: can't be changed after loading", () => {
+  const wf = loadWorkflow(minimal());
+  assert.deepEqual(Object.keys(wf.fixedRules).sort(), ['evidenceIsNeverDeleted', 'gatesAreDecidedByAPerson', 'noCommitsOnProtectedBranches', 'noForce', 'noHardReset', 'noPush']);
+  assert.ok(Object.values(wf.fixedRules).every((v) => v === true));
+  assert.throws(() => { wf.fixedRules.noPush = false; }, TypeError);
+  assert.throws(() => { delete wf.fixedRules.gatesAreDecidedByAPerson; }, TypeError);
+  assert.throws(() => { wf.protectedBranches.pop(); }, TypeError);
+  assert.equal(loadWorkflow(minimal()).fixedRules.noPush, true);
+});
+
+test('fixed rules: adding protected branches', () => {
+  assert.deepEqual(loadWorkflow(minimal()).protectedBranches, ['main', 'master']);
+  assert.deepEqual(loadWorkflow(minimal({ protectedBranches: ['develop'] })).protectedBranches, ['main', 'master', 'develop']);
+  assert.deepEqual(loadWorkflow(minimal({ protectedBranches: ['main', 'develop'] })).protectedBranches, ['main', 'master', 'develop']);
+});
