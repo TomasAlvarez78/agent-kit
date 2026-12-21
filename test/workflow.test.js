@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadWorkflow, resolve, WorkflowError } from '../lib/workflow.mjs';
+import { loadWorkflow, resolve, changeId, branchName, retryDecision, slug, WorkflowError } from '../lib/workflow.mjs';
 
 const agent = (id, extra = {}) => ({ id, name: id, type: 'agent', agent: `${id}-agent`, ...extra });
 const gate = (id, extra = {}) => ({ id, name: id, type: 'gate', ...extra });
@@ -367,4 +367,46 @@ test('no SDD: close check', () => {
 
 test('no SDD: tasks', () => {
   hasError(errorsOf(taskFlow({ sdd: 'none' })), '`unit`', '"task"', '"none"');
+});
+
+test('id: with a ticket', () => {
+  const wf = loadWorkflow(minimal({ ticket: true }));
+  assert.equal(changeId(wf, { ticket: 'abc-12' }), 'ABC-12');
+  assert.equal(branchName(wf, { ticket: 'abc-12', title: 'Fix timeout' }), 'ABC-12/fix-timeout');
+  assert.equal(changeId(wf, { ticket: 'A1-7' }), 'A1-7');
+});
+
+test('id: without a ticket', () => {
+  const wf = loadWorkflow(minimal());
+  assert.equal(changeId(wf, { change: 'add-dark-theme' }), 'add-dark-theme');
+  assert.equal(branchName(wf, { change: 'add-dark-theme', type: 'feat' }), 'feat/add-dark-theme');
+});
+
+test('id: without a ticket or SDD', () => {
+  const wf = loadWorkflow(minimal({ sdd: 'none' }));
+  assert.equal(changeId(wf, { title: '  Fix: the Timeout!! ' }), 'fix-the-timeout');
+  assert.equal(branchName(wf, { title: '  Fix: the Timeout!! ', type: 'fix' }), 'fix/fix-the-timeout');
+  assert.equal(slug('a'.repeat(49) + ' b c'), 'a'.repeat(49), 'at most 50 characters, with no dash at the end');
+});
+
+test('id: bad ticket or type', () => {
+  const withTicket = loadWorkflow(minimal({ ticket: true }));
+  for (const ticket of ['12', 'ABC12', 'ABC-', '-12', undefined]) {
+    assert.throws(() => changeId(withTicket, { ticket }), (e) => e instanceof WorkflowError && /like ABC-12/.test(e.message));
+  }
+  assert.throws(() => branchName(loadWorkflow(minimal()), { change: 'x', type: 'feature' }), (e) => e instanceof WorkflowError && /feat, fix/.test(e.message));
+  assert.throws(() => changeId(loadWorkflow(minimal()), { change: 'Not Kebab' }), WorkflowError);
+  assert.throws(() => changeId(loadWorkflow(minimal({ sdd: 'none' })), { title: '!!!' }), WorkflowError);
+  assert.throws(() => changeId(loadWorkflow(minimal({ sdd: 'none' })), { title: {} }), WorkflowError);
+  assert.throws(() => branchName(withTicket, { ticket: 'ABC-1', title: '--' }), (e) => e instanceof WorkflowError && /branch/.test(e.message));
+});
+
+test('retries: within the limit', () => {
+  assert.equal(retryDecision(loadWorkflow(minimal()), 2), 'retry');
+  assert.equal(retryDecision(loadWorkflow(minimal({ maxRetries: 0 })), 0), 'retry');
+});
+
+test('retries: over the limit', () => {
+  assert.equal(retryDecision(loadWorkflow(minimal()), 3), 'ask-person');
+  assert.equal(retryDecision(loadWorkflow(minimal({ maxRetries: 0 })), 1), 'ask-person');
 });
