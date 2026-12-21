@@ -1,0 +1,140 @@
+# Design
+
+## Context
+
+See proposal.md - Why. An engine already runs one pack in production. It is a set of Node scripts with no
+dependencies: a state machine that keeps a JSON record per change, evidence files stamped with hashes of the files in
+each agent's scope, and a board that only reads. This change moves that engine into the kit almost line by line, and
+replaces every pack-specific constant with a field of `workflow.json` (see the `workflow-format` delta). The one
+existing pack must behave the same, and its tests must pass unchanged.
+
+## Goals / Non-Goals
+
+**Goals:**
+- One engine for every pack. The engine's code names no pack, folder or build tool.
+- The existing pack's commands, arguments, output keys, exit codes and messages stay as they are.
+- New behaviour (per-task phases, retry limit, evidence history) works for every pack.
+
+**Non-Goals:**
+- Redesigning the flow, the board's look, or the evidence format.
+- Running agents. The engine says who runs next; the orchestrator (a skill of each pack) runs them.
+
+## Decisions
+
+### Modules, and a thin CLI per pack
+
+```
+engine/context.mjs   loads the flow, the project override, the profile, the hooks and the path variables
+engine/govern.mjs    run(argv, { workflow }): the state machine commands
+engine/stamp.mjs     scopes, hashes, freshness (from the existing stamp library)
+engine/evidence.mjs  run(argv, { workflow }): stamp, write, verify
+engine/board.mjs     run(argv, { workflow }): web, terminal, HTML snapshot
+engine/messages.mjs  every text the engine shows, in es and en
+bin/govern.mjs, bin/evidence.mjs, bin/board.mjs   the kit's CLIs: --workflow <file>
+```
+
+A pack ships its own two-line CLIs where its skills expect them:
+
+```js
+import { run } from './engine/govern.mjs';
+await run(process.argv.slice(2), { workflow: new URL('../references/workflow.json', import.meta.url) });
+```
+
+**Why not one CLI that finds the flow by itself:** packs keep their files in different places, and the existing pack's
+skills and tests call fixed paths. A CLI per pack keeps those paths without teaching the engine about them.
+
+**Copying the engine into a pack:** a pack that is installed into other repositories can't depend on the kit's folder.
+It copies `engine/` and `lib/` with a sync script, and records the kit's commit in a header line of each copied file.
+A test of the pack fails when the copy differs from what that commit had.
+
+### Loading a flow (`context.mjs`)
+
+1. Read the pack's `workflow.json` with `loadWorkflow`.
+2. If `<project>/<stateDir>/workflow.json` exists, it replaces the pack's file, as a project-level override. It is
+   checked the same way.
+3. Read the profile, `<stateDir>/<profile>` (default `profile.json`), or `{}`.
+4. Resolve values written as `{ "profile": "a.b", "default": … }` against the profile: `baseBranch`,
+   `protectedBranches`, `maxMinutes` and path variables.
+5. Import `hooks` (a path relative to the flow file), if given. The only hook today is
+   `normalizeVersion(file, text, profile)`, which returns the text with the project's version masked.
+
+### Ids
+
+- The **record id** names `<stateDir>/governance/<id>.json`: the ticket with `ticket: true`, otherwise the change
+  name.
+- The **change name** names `<stateDir>/runs/<change>/` and the OpenSpec change. With a ticket it defaults to
+  `<ticket in lower case>-<branch after the first "/">`, as today. Without a ticket it is the OpenSpec change name; a
+  lane without a proposal gets the slug of `--title`.
+- Output keeps the key `ticket` for packs with `ticket: true`, and uses `id` otherwise.
+
+### Evidence
+
+- Unchanged contract: `<stateDir>/runs/<change>/<agent>.json` with `status`, `summary`, `git` (the stamp) and
+  `findings`. A `fail` passes only when every `blocker` finding has a live exception.
+- The stamp hashes the files in the agent's scope (`evidenceScopes`). The version is masked with the hook, except for
+  the agents in `versionSensitive`.
+- **History:** `write` moves the previous `<agent>.json` and `.md` into `history/<agent>.<generatedAt>.json|md` before
+  writing the new one. `verify` reads only the top folder, as before.
+
+### Freezing
+
+A gate with `freezesCode` saves a snapshot: a hash of each changed file, and the full text of each `versionOnly` file.
+A later phase with `checkFrozenSince` (and `audit`) compares against it. A file may change if it matches
+`freeze.allowed`, or if it is a `versionOnly` file whose only change, after `normalizeVersion`, is the version.
+Snapshot files are hashed directly, so after a merge into the base branch a real change is still found.
+
+### Per-task phases
+
+- Tasks come from `openspec/changes/<change>/tasks.md` through `readTasks`. Without that file (a lane with no
+  proposal) there is one task, `1`.
+- The record keeps `task` (the current id) and `doneTasks`. When the group's last phase completes, the task is added
+  to `doneTasks`. The next task is the first one that is neither checked in `tasks.md` nor in `doneTasks`. When none is
+  left, the flow moves past the group.
+- Returning to the group's id (a reject, or a `returns` entry) clears `doneTasks` and resumes at the first unchecked
+  task, or the last task if every one is checked.
+- `next` shows the task's id, text and test exception, so the gate can list exceptions.
+
+### Retry limit
+
+`next` counts the `complete-refused` events of the current phase since it was last entered. Above `maxRetries` it adds
+`askPerson: true` and a message: stop and ask a person. It doesn't block anything; a person decides.
+
+### Fixed rules in the engine
+
+- `approve` and `reject` need `--by`. A name equal to an agent of the flow is refused.
+- The engine never pushes, commits, resets or deletes. Git is only read.
+- `start` warns on a protected branch, and `next` passes `protectedBranches` to the agent in its inputs.
+- Evidence is kept in `history/` when replaced.
+
+### Messages
+
+`messages.mjs` holds each text once per language, with placeholders. The `es` texts are copied from the existing
+engine word for word, so the existing pack sees the same output. A missing `en` or `es` text fails a test.
+
+### Board
+
+The board keeps its three modes and its view model. Every name it shows comes from the flow: phase names, agents, the
+close agent and mode, and the slow limit (`maxMinutes` of the phase, resolved against the profile, or `--slow`).
+
+## Risks / Trade-offs
+
+- [A line-by-line move keeps the old code's shape, including long functions] → Intended: same behaviour first. Clean
+  up later, with the tests in place.
+- [The existing pack's output must match exactly] → Its test suite runs unchanged, and a manual run of every command
+  is compared with the old engine before switching.
+- [The hook runs pack code inside the engine] → Only a pure function on text, imported from the pack's own folder. The
+  engine never runs a shell command from the flow except `checks`.
+- [Two copies of the engine (kit and pack) can drift] → The pack's test compares its copy with the recorded commit.
+
+## Migration Plan
+
+1. Build the engine in the kit with its own tests, using a made-up pack.
+2. In the existing pack, on a branch that isn't protected: write its `workflow.json` and `hooks.mjs`, sync the engine,
+   replace its scripts with the thin CLIs, and run its test suite unchanged.
+3. Compare the old and new output of every command on a scratch repository.
+4. Rollback: the old scripts are in the pack's history; reverting the pack's commits restores them.
+
+## Open Questions
+
+- Whether the board should show per-task progress (task 3 of 7). It doesn't change the format; the board can add it
+  later.
