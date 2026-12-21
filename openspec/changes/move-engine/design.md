@@ -49,13 +49,14 @@ A test of the pack fails when the copy differs from what that commit had.
 
 ### Loading a flow (`context.mjs`)
 
-1. Read the pack's `workflow.json` with `loadWorkflow`.
+1. Read the pack's `workflow.json` with `loadWorkflow`. The loader checks shapes only: it never reads a profile.
 2. If `<project>/<stateDir>/workflow.json` exists, it replaces the pack's file, as a project-level override. It is
-   checked the same way.
+   checked the same way, and may not set `hooks`: a project can't make the engine run its own code.
 3. Read the profile, `<stateDir>/<profile>` (default `profile.json`), or `{}`.
 4. Resolve values written as `{ "profile": "a.b", "default": … }` against the profile: `baseBranch`,
-   `protectedBranches`, `maxMinutes` and path variables.
-5. Import `hooks` (a path relative to the flow file), if given. The only hook today is
+   `protectedBranches`, `maxMinutes`, path variables and `evidenceIf.profile`. Each resolved value is checked as a
+   plain value would be; `main` and `master` are always added to the protected branches.
+5. Import `hooks` from the pack's flow folder, if given. The only hook today is
    `normalizeVersion(file, text, profile)`, which returns the text with the project's version masked.
 
 ### Ids
@@ -73,8 +74,11 @@ A test of the pack fails when the copy differs from what that commit had.
   `findings`. A `fail` passes only when every `blocker` finding has a live exception.
 - The stamp hashes the files in the agent's scope (`evidenceScopes`). The version is masked with the hook, except for
   the agents in `versionSensitive`.
-- **History:** `write` moves the previous `<agent>.json` and `.md` into `history/<agent>.<generatedAt>.json|md` before
-  writing the new one. `verify` reads only the top folder, as before.
+- **History:** `write` moves the previous `<agent>.json` and `.md` into `history/` before writing the new one, named
+  `<agent>.<generatedAt with ":" and "." replaced by "-">[.<n>].json|md`, adding a counter when the name is taken.
+  `verify` reads only the top folder, as before.
+- **Per task:** evidence of a per-task group's phases goes in `runs/<change>/task-<id>/`, so a task never reuses
+  another task's evidence. Evidence of other phases stays in `runs/<change>/`.
 
 ### Freezing
 
@@ -96,8 +100,28 @@ Snapshot files are hashed directly, so after a merge into the base branch a real
 
 ### Retry limit
 
-`next` counts the `complete-refused` events of the current phase since it was last entered. Above `maxRetries` it adds
-`askPerson: true` and a message: stop and ask a person. It doesn't block anything; a person decides.
+A KO is a `complete-refused` event. `next` counts the KO of the current phase since that phase last completed, across
+returns and re-entries. Above `maxRetries` it adds `askPerson: true` and a message: stop and ask a person. It doesn't
+block anything; a person decides.
+
+### Check phases
+
+Completing a `check` phase runs its `command`, or each of `checks`, with `spawnSync` and the shell of the system, in
+the project folder. The exit codes and the last 200 lines of output become the evidence `<phase id>` (`pass` or
+`fail`). Only `checks` and `command` from the pack's flow, or the project's override, are ever run.
+
+### Lane inputs and sign-offs
+
+A lane's `inputs` are passed to agents as they are, next to the ids and branches: the engine doesn't read them. A
+lane's `signoffs` maps a gate to names; `approve` at that gate needs `--<name> <text>` for each, and the gate decision
+records them. This replaces any pack's own words for these ideas.
+
+### Scope
+
+`scope` compares changed files with the change's `tasks.md`, `design.md` and `proposal.md`. It needs an OpenSpec
+change, so with `sdd: "none"` it is refused. `ignore` applies to changed files everywhere (scope and freezing);
+`scopeIgnore` only to scope. Stamps hash the files in the agent's scope, leaving out only the engine's own `runs/` and
+`governance/` folders.
 
 ### Fixed rules in the engine
 
@@ -113,7 +137,8 @@ engine word for word, so the existing pack sees the same output. A missing `en` 
 
 ### Board
 
-The board keeps its three modes and its view model. Every name it shows comes from the flow: phase names, agents, the
+The board keeps its three modes and its view model, and gains `--once` for the terminal mode (one frame, then exit),
+which tests use. Every name it shows comes from the flow: phase names, agents, the
 close agent and mode, and the slow limit (`maxMinutes` of the phase, resolved against the profile, or `--slow`).
 
 ## Risks / Trade-offs

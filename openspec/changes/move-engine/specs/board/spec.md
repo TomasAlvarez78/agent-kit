@@ -9,21 +9,25 @@ writing to the records.
 
 ### Requirement: The board only reads
 The board SHALL read the records, evidence and flow, and SHALL NOT write in `stateDir`, in any of its modes: web,
-terminal and HTML snapshot.
+terminal and HTML snapshot. The three modes SHALL show the same view of each change.
 
 #### Scenario: Snapshot leaves the state untouched
 - **WHEN** the HTML snapshot is made for a repository with records
 - **THEN** the files under `stateDir` are byte for byte the same as before
 
-Tested by: test/engine/board.test.js "snapshot leaves the state untouched"
+#### Scenario: Terminal once
+- **WHEN** the terminal mode runs with `--once`
+- **THEN** it prints one frame with the change's id and current phase, and exits 0
+
+Tested by: test/engine/board.test.js "snapshot leaves the state untouched", "terminal once"
 
 ### Requirement: Names come from the flow
 Every phase name, agent, and the closing step the board shows SHALL come from the flow: the close agent and mode, the
 phases of each change's lane, and the phase names.
 
 #### Scenario: A made-up flow
-- **WHEN** the snapshot is made for a record of a flow with made-up phase and agent names
-- **THEN** the snapshot shows those names, and no name of another pack
+- **WHEN** the snapshot is made for a closing record of a flow with made-up phase and agent names
+- **THEN** the snapshot shows those names and the close agent
 
 Tested by: test/engine/board.test.js "a made-up flow"
 
@@ -41,7 +45,7 @@ Tested by: test/engine/board.test.js "limit from the profile"
 The board's labels SHALL be in `es` or `en`, following `language`.
 
 #### Scenario: English board
-- **WHEN** the snapshot is made for an `en` flow
-- **THEN** its labels are English
+- **WHEN** the snapshot is made for an `en` flow with an approved gate
+- **THEN** it has the heading "Approvals" and not "Aprobaciones"
 
 Tested by: test/engine/board.test.js "English board"

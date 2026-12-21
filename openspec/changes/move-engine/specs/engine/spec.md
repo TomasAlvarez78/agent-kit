@@ -7,38 +7,72 @@ at gates, returns, frozen code, closing and auditing. No model decides whether a
 
 ## ADDED Requirements
 
+### Requirement: Loading a project's flow
+The engine SHALL use the pack's flow, replaced by `<project>/<stateDir>/workflow.json` when that file exists. The
+replacement SHALL be checked the same way and SHALL NOT set `hooks`: hooks always come from the pack. Profile values
+SHALL be resolved against `<stateDir>/<profile>` and then checked as plain values, and `main` and `master` SHALL stay
+protected whatever the profile says.
+
+#### Scenario: Project override
+- **WHEN** the project has its own `workflow.json` in `stateDir` with one more lane
+- **THEN** `start` accepts that lane
+
+#### Scenario: Override with hooks
+- **WHEN** the project's `workflow.json` sets `hooks`
+- **THEN** every command fails, and the message says hooks come from the pack
+
+#### Scenario: Profile values
+- **WHEN** the profile sets `git.protectedBranches` to ["release"] and the flow reads `protectedBranches` from it, and
+  sets the base branch path to 42
+- **THEN** the protected branches are `main`, `master` and `release`, and the bad base branch is reported
+
+Tested by: test/engine/context.test.js "project override", "override with hooks", "profile values"
+
 ### Requirement: Start a change
 `start` SHALL create the record `<stateDir>/governance/<id>.json` in the first phase of the chosen lane. With `ticket`
-true it SHALL require a ticket of the documented form, and the change name SHALL default to the ticket in lower case
-and the branch after its first "/". A second `start` for the same id SHALL be refused. On a protected branch it SHALL
-warn.
+true the id SHALL be the ticket, and the change name SHALL default to the ticket in lower case plus the branch after
+its first "/". Without a ticket, both SHALL be `--change`, or the slug of `--title`. A repeated id SHALL be refused,
+and a protected branch SHALL give a warning.
 
 #### Scenario: With a ticket
 - **WHEN** `start --ticket DEMO-1 --lane full` runs on the branch `DEMO-1/new-thing`
 - **THEN** the record `DEMO-1.json` exists, its change name is `demo-1-new-thing`, and its phase is the lane's first
 
 #### Scenario: Without a ticket
-- **WHEN** a flow with `ticket` false runs `start --change add-thing --lane full`
-- **THEN** the record `add-thing.json` exists and the output uses the key `id`
+- **WHEN** a flow with `ticket` false runs `start --change add-thing --lane full`, and then
+  `start --title "Fix: the timeout" --lane fix`
+- **THEN** the records `add-thing.json` and `fix-the-timeout.json` exist, and the output uses the key `id`
 
 #### Scenario: Refusals and warnings
 - **WHEN** `start` is given a ticket "12", an unknown lane, or an id that already has a record, or runs on `main`
-- **THEN** the first three are refused with exit code 2, 2 and 1, and the last one starts with a warning
+- **THEN** the first two exit with code 2, the third with code 1, and the last one starts with a warning
 
 Tested by: test/engine/govern.test.js "start: with a ticket", "start: without a ticket", "start: refusals and warnings"
 
+### Requirement: Status shows the record
+`status` SHALL show the id, lane, status, current phase and its name, the lane's phases, the change name, the branch,
+the gate decisions, the number of exceptions, and minutes and iterations per phase.
+
+#### Scenario: Status after a gate
+- **WHEN** a gate was approved and `status --json` runs
+- **THEN** the output lists the decision with who made it
+
+Tested by: test/engine/govern.test.js "status: after a gate"
+
 ### Requirement: Next says who runs and what to leave
-`next` SHALL say, for an agent phase, the agent, mode, steps, inputs (including the protected branches) and the
-evidence files to leave; for a gate, the summary of the phases it covers and the commands to decide. It SHALL record,
-once per entry into a phase, that the phase was delegated or the gate presented.
+`next` SHALL say, for an agent phase, the agent, mode, steps, inputs (the lane's `inputs`, the ids, the base and
+protected branches) and the evidence files to leave; for a gate, the summary of the phases it covers, the sign-offs it
+needs, the test exceptions of every task, and the commands to decide. It SHALL record, once per entry into a phase,
+that the phase was delegated or the gate presented.
 
 #### Scenario: Agent phase
-- **WHEN** the current phase is an agent phase
-- **THEN** `next` names its agent and the paths `<stateDir>/runs/<change>/<evidence>.json`
+- **WHEN** the current phase is an agent phase of a lane with `inputs`
+- **THEN** `next` names its agent, the lane's inputs, and the paths `<stateDir>/runs/<change>/<evidence>.json`
 
 #### Scenario: Gate
-- **WHEN** the current phase is a gate
-- **THEN** `next` lists each covered agent with its evidence status, and says to run `approve` or `reject`
+- **WHEN** the current phase is a gate after a per-task group, and one task has `test: none`
+- **THEN** `next` lists each covered agent with its evidence status, the task with its reason, and says to run
+  `approve` or `reject`
 
 #### Scenario: Recorded once
 - **WHEN** `next` runs twice in the same phase
@@ -49,7 +83,9 @@ Tested by: test/engine/govern.test.js "next: agent phase", "next: gate", "next: 
 ### Requirement: Complete needs fresh evidence
 `complete <phase>` SHALL refuse, list every problem and record the refusal when the phase isn't current, is a gate, or
 when an evidence file is missing, invalid, stale for its scope, `blocked`, or `fail` with a blocker that has no live
-exception; or when a required file is missing. Otherwise it SHALL move to the next phase of the lane.
+exception; or when a required file is missing, unless the lane is in the phase's `filesExceptLanes`. With `preCheck`
+"evidence-verify" it SHALL also refuse while any evidence of the change is invalid or stale. Otherwise it SHALL move to
+the next phase of the lane.
 
 #### Scenario: Missing evidence
 - **WHEN** an agent phase is completed without its evidence
@@ -59,35 +95,67 @@ exception; or when a required file is missing. Otherwise it SHALL move to the ne
 - **WHEN** a file in the agent's scope changes after the evidence was written
 - **THEN** completing the phase is refused, and the message names the changed file
 
-#### Scenario: Fail covered by an exception
-- **WHEN** the evidence is `fail` with one blocker, and `except --rule` covers it until a future date
+#### Scenario: Files except a lane
+- **WHEN** a phase requires a file that is missing, in a lane listed in its `filesExceptLanes`
 - **THEN** the phase completes
 
-Tested by: test/engine/govern.test.js "complete: missing evidence", "complete: stale evidence", "complete: fail covered by an exception"
+#### Scenario: Pre-check
+- **WHEN** a phase with `preCheck` is completed while another phase's evidence is stale
+- **THEN** it is refused, and the message names that evidence
+
+Tested by: test/engine/govern.test.js "complete: missing evidence", "complete: stale evidence", "complete: files except a lane", "complete: pre-check"
+
+### Requirement: Check phases run their commands
+Completing a `check` phase SHALL run its `command`, or each of `checks` in order, in the project folder, and save the
+exit codes and output as the evidence `<phase id>`. It SHALL complete only when every command exits 0.
+
+#### Scenario: Failing check
+- **WHEN** a check phase's command exits 1
+- **THEN** the phase is not completed, the refusal is recorded, and the evidence has the output and exit code
+
+#### Scenario: Passing check
+- **WHEN** every command exits 0
+- **THEN** the phase completes and its evidence is `pass`
+
+Tested by: test/engine/govern.test.js "check: failing", "check: passing"
+
+### Requirement: Exceptions are given by a person
+`except --rule <id> --reason <text> --by <name>` SHALL record an exception, optionally limited to `--until` a date and
+a `--scope`. `--by` SHALL be a person, not an agent of the flow. An exception covers a blocker with that id until its
+date has passed.
+
+#### Scenario: Fail covered by an exception
+- **WHEN** the evidence is `fail` with one blocker, and `except` covers it until a future date
+- **THEN** the phase completes
+
+#### Scenario: Expired or given by an agent
+- **WHEN** the exception's date has passed, or `except --by` names an agent of the flow
+- **THEN** the blocker counts again, and the agent's exception is refused
+
+Tested by: test/engine/govern.test.js "except: covers a blocker", "except: expired or given by an agent"
 
 ### Requirement: Evidence that depends on the change or the profile
-A phase's `evidenceIf.changed` SHALL require an agent's evidence when one of its files differs from the base branch,
-ignoring a change of only the version. `evidenceIf.profile` SHALL require it when the profile value at the path is
-true, or the default when it is absent.
+A phase's `evidenceIf.changed` SHALL require an evidence when one of its files differs from the base branch, ignoring a
+change of only the version. `evidenceIf.profile` SHALL require it when the profile value is true.
 
 #### Scenario: Changed file
 - **WHEN** a watched file differs from the base branch in more than its version
-- **THEN** that agent's evidence is required
+- **THEN** that evidence is required
 
 #### Scenario: Version-only change
 - **WHEN** a watched file differs from the base branch only in its version
-- **THEN** that agent's evidence is not required
+- **THEN** that evidence is not required
 
 #### Scenario: Profile switch
-- **WHEN** `evidenceIf.profile` names a path whose default is true and the profile doesn't have it
-- **THEN** that agent's evidence is required
+- **WHEN** `evidenceIf.profile` has a default of true and the profile doesn't have the path
+- **THEN** that evidence is required
 
 Tested by: test/engine/govern.test.js "evidence if: changed file", "evidence if: version-only change", "evidence if: profile switch"
 
 ### Requirement: Gates are decided by a person
 `approve` and `reject` SHALL need `--by`, and SHALL refuse a name that is an agent of the flow. `approve` SHALL refuse
-while an evidence of the phases in `summaryOf` is missing, stale or failed, and, in a lane with `requireConsumersAt` at
-that gate, without `--consumers`.
+while an evidence of the phases in `summaryOf` is missing, stale or failed, and while a sign-off of the lane for that
+gate is missing (`--<name> <text>`).
 
 #### Scenario: Stale evidence at a gate
 - **WHEN** code covered by the gate's summary changes after its evidence, and `approve` runs
@@ -97,11 +165,11 @@ that gate, without `--consumers`.
 - **WHEN** `approve --by` names an agent of the flow
 - **THEN** it is refused, and the message says a person decides
 
-#### Scenario: Consumers
-- **WHEN** the lane has `requireConsumersAt` at this gate and `--consumers` is missing
-- **THEN** `approve` is refused
+#### Scenario: Sign-off
+- **WHEN** the lane's `signoffs` asks for `consumers` at this gate and `--consumers` is missing
+- **THEN** `approve` is refused, and with `--consumers "team A"` the gate records it
 
-Tested by: test/engine/govern.test.js "gates: stale evidence", "gates: agent as approver", "gates: consumers"
+Tested by: test/engine/govern.test.js "gates: stale evidence", "gates: agent as approver", "gates: sign-off"
 
 ### Requirement: Rejections go back
 `reject` SHALL go back to `--to`, or to the lane's resolved return for the phase. It SHALL refuse going forward or to a
@@ -111,12 +179,17 @@ phase outside the lane. Phases from the target on SHALL be pending again, keepin
 - **WHEN** a gate whose declared return isn't in the lane is rejected
 - **THEN** the change goes back to the nearest earlier phase of the lane, and that phase's visits count 2
 
-Tested by: test/engine/govern.test.js "reject: default return in a short lane"
+#### Scenario: Going forward
+- **WHEN** `reject --to` names a later phase
+- **THEN** it is refused
+
+Tested by: test/engine/govern.test.js "reject: default return in a short lane", "reject: going forward"
 
 ### Requirement: Code is frozen after a freezing gate
 After a gate with `freezesCode` is approved, completing a phase with `checkFrozenSince` and running `audit` SHALL
-report every file that changed since the approval, except files in `freeze.allowed` and `versionOnly` files whose only
-change is the version. It SHALL still find changes after the branch is merged into the base branch.
+report every file that changed since the approval, except files in `freeze.allowed`, files in `ignore`, and
+`versionOnly` files whose only change is the version. The engine's own `runs/` and `governance/` folders are the only
+other files left out. It SHALL still find changes after the branch is merged into the base branch.
 
 #### Scenario: Version bump allowed
 - **WHEN** only the version changes in a `versionOnly` file after the gate
@@ -143,64 +216,79 @@ change, the record SHALL be in the first phase of the new lane that wasn't compl
 Tested by: test/engine/govern.test.js "lane: raise and lower"
 
 ### Requirement: Scope lists files no task mentions
-`scope` SHALL list changed files that no task, design or proposal of the change mentions, by path, name or name without
-extension, leaving out `scopeIgnore` and `ignore`. It SHALL exit 1 when there is any.
+With `sdd` "openspec", `scope` SHALL list changed files that the change's tasks, design or proposal don't mention, by
+path, name or name without extension, leaving out `scopeIgnore`, `ignore`, and the change's own OpenSpec folder. It
+SHALL exit 1 when there is any. With `sdd` "none" it SHALL be refused, as there is nothing to compare with.
 
 #### Scenario: Unmentioned file
 - **WHEN** a file outside `scopeIgnore` changes and no task mentions it
 - **THEN** `scope` exits 1 and lists it
 
-Tested by: test/engine/govern.test.js "scope: unmentioned file"
+#### Scenario: Without SDD
+- **WHEN** a flow with `sdd` "none" runs `scope`
+- **THEN** it is refused, and the message says why
+
+Tested by: test/engine/govern.test.js "scope: unmentioned file", "scope: without SDD"
 
 ### Requirement: Close checks the close
 `close` SHALL work only when the lane has ended. In a lane in `close.exceptLanes` it SHALL close without checks.
-Otherwise it SHALL require `close.evidence` without `fail` or `blocked`, every `close.check.exists` path and no
+Otherwise it SHALL require each `close.evidence` without `fail` or `blocked`, every `close.check.exists` path, and no
 `close.check.absent` path.
 
 #### Scenario: Closing
 - **WHEN** the lane has ended, the close evidence passes, and the check paths hold
 - **THEN** the record is closed
 
-#### Scenario: Check not met
-- **WHEN** a `close.check.absent` path still exists
-- **THEN** `close` is refused and names the path
+#### Scenario: Check not met or too early
+- **WHEN** a `close.check.absent` path still exists, or the lane hasn't ended
+- **THEN** `close` is refused and says why
 
-Tested by: test/engine/govern.test.js "close: closing", "close: check not met"
+Tested by: test/engine/govern.test.js "close: closing", "close: check not met or too early"
 
 ### Requirement: Audit checks the record
 `audit` SHALL report a completed gate without an approval, evidence problems of completed agent phases (without
-freshness and file checks once closed), frozen-file changes, phases outside the lane, and expired exceptions; and exit 1
-when there is any.
+freshness and file checks once closed), frozen-file changes, phases outside the lane in the history, and expired
+exceptions; and exit 1 when there is any.
 
 #### Scenario: Clean after closing
 - **WHEN** a change was closed after a full run
 - **THEN** `audit` exits 0
 
-Tested by: test/engine/govern.test.js "audit: clean after closing"
+#### Scenario: Problems found
+- **WHEN** a completed phase's evidence file is deleted, and an exception has expired
+- **THEN** `audit` exits 1 and reports both
+
+Tested by: test/engine/govern.test.js "audit: clean after closing", "audit: problems found"
 
 ### Requirement: Evidence is stamped, written and kept
-`evidence write` SHALL stamp the evidence with the hashes of its agent's scope, masking the version unless the agent is
-`versionSensitive`, and SHALL move a previous evidence of the same agent into `history/`. `evidence verify` SHALL report
+`evidence stamp` SHALL show the stamp of an agent's scope. `evidence write` SHALL stamp the evidence with the hashes
+of its agent's scope, masking the version unless the agent is `versionSensitive`, and SHALL move a previous evidence of
+the same agent into `history/` under a name that is unique and valid on every system. `evidence verify` SHALL report
 each evidence as valid or not, and fresh or stale.
 
+#### Scenario: Stamp
+- **WHEN** `evidence stamp --agent dev` runs
+- **THEN** it shows the scope's globs, the number of files and a hash
+
 #### Scenario: History
-- **WHEN** an agent's evidence is written twice
-- **THEN** the folder has the new one, and `history/` has the old one
+- **WHEN** an agent's evidence is written three times within one second
+- **THEN** the folder has the newest one, and `history/` has the two older ones, with no ":" in their names
 
 #### Scenario: Version-sensitive agent
 - **WHEN** only the version changes after two agents wrote evidence, one of them `versionSensitive`
 - **THEN** `verify` reports only that one as stale
 
-Tested by: test/engine/evidence.test.js "history", "version-sensitive agent"
+Tested by: test/engine/evidence.test.js "stamp", "history", "version-sensitive agent"
 
 ### Requirement: Phases per task
 With `unit` "task", the engine SHALL run the per-task group once per task of the change's `tasks.md` (one task when
-there is none), and `next` SHALL show the current task with its test exception. A return to the group's id SHALL resume
-at the first unchecked task.
+there is none), and `next` SHALL show the current task with its test exception. Evidence of the group's phases SHALL
+go in `runs/<change>/task-<id>/`, so one task's evidence never counts for another. A return to the group's id SHALL
+resume at the first unchecked task.
 
 #### Scenario: Two tasks
-- **WHEN** `tasks.md` has two unchecked tasks and the group's phases complete twice
-- **THEN** the second pass shows task 2, and after it the flow moves past the group
+- **WHEN** `tasks.md` has two unchecked tasks and the group's phases complete for task 1
+- **THEN** `next` shows task 2, and task 1's evidence doesn't complete task 2's phases
 
 #### Scenario: Return to the group
 - **WHEN** the gate after the group returns to it and task 1 is checked
@@ -209,11 +297,12 @@ at the first unchecked task.
 Tested by: test/engine/govern.test.js "per task: two tasks", "per task: return to the group"
 
 ### Requirement: Retry limit
-`next` SHALL say to ask a person when the current phase has more refused completions in a row than `maxRetries`.
+A KO SHALL be a refused completion of a phase. When a phase has more KO in a row than `maxRetries` (counting since it
+last completed, across returns), `next` SHALL say to ask a person.
 
 #### Scenario: Over the limit
-- **WHEN** `maxRetries` is 2 and completing the phase was refused 3 times since it was entered
-- **THEN** `next` has `askPerson: true`
+- **WHEN** `maxRetries` is 2 and completing the phase was refused 3 times since it last completed
+- **THEN** `next` has `askPerson: true`, and after the phase completes the count starts again
 
 Tested by: test/engine/govern.test.js "retries: over the limit"
 
