@@ -39,9 +39,8 @@ A pack's `workflow.json` names the important choices of its flow, and lists its 
 
 Phases are of type `agent`, `gate` (decided by a person), `check` (a command) or `per-task` (a group of phases). Lanes
 pick which phases run, `returns` says where a rejection goes back to, and `close` says who closes a change and how it is
-checked. The full contract is the [workflow-format spec](openspec/specs/workflow-format/spec.md) (until the change is
-archived, [here](openspec/changes/define-workflow-format/specs/workflow-format/spec.md)), and `examples/` has a
-minimal flow and kittmux's.
+checked. The full contract is the [workflow-format spec](openspec/specs/workflow-format/spec.md), and
+`examples/` has a minimal flow and kittmux's.
 
 ## Using the loader
 
