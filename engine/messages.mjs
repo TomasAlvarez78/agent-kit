@@ -120,6 +120,7 @@ export const TEXTS = {
     en: 'going down from {from} to {to} needs --allow-downgrade (an explicit decision by a person)',
   },
   'except.usage': { es: 'except requiere --rule --reason --by', en: 'except needs --rule --reason --by' },
+  'except.until': { es: '--until va con formato AAAA-MM-DD', en: '--until takes the form YYYY-MM-DD' },
   'scope.noSdd': {
     es: 'scope compara con el change de OpenSpec, y este flujo no usa SDD',
     en: "scope compares with the OpenSpec change, and this flow doesn't use SDD",

@@ -4,14 +4,20 @@
 //   govern.mjs start    (--ticket ABC-12 | --change <name> | --title "...") --lane <lane> [--change-id <name>] [--by <name>]
 //   govern.mjs status   [--ticket T | --change C] [--json]
 //   govern.mjs next     [--ticket T | --change C]          who runs, with what inputs, and what evidence to leave
+//   govern.mjs complete <phase>                            checks the evidence of an agent or check phase and moves on
+//   govern.mjs approve  <phase> --by <name> [--notes ..] [--<signoff> ..]   a person's decision at a gate
+//   govern.mjs reject   <phase> --by <name> --reason .. [--to <phase>]
+//   govern.mjs lane     <lane> --by <name> [--reason ..]   moves up a lane (down needs --allow-downgrade)
+//   govern.mjs except   --rule ID --reason .. --by <name> [--scope file:line] [--until YYYY-MM-DD]
 // Common options: --project <repo> (default cwd) · --json
 // Exit: 0 OK · 1 refused by the flow (missing evidence, gate, ...) · 2 usage error
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { allPhases, resolve, slug, WorkflowError } from '../lib/workflow.mjs';
 import { loadContext } from './context.mjs';
-import { runDir } from './evidence.mjs';
-import { differsFromBase, gitIn, isOwnFile, matchesAny } from './stamp.mjs';
+import { runDir, verifyChange, writeEvidence } from './evidence.mjs';
+import { differsFromBase, freshness, gitIn, isOwnFile, legacyStamp, matchesAny } from './stamp.mjs';
 
 const BOOL_FLAGS = ['--json', '--allow-downgrade'];
 const TICKET = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
@@ -170,6 +176,39 @@ export async function run(argv, { workflow }) {
     for (const [agent, required] of Object.entries(ifProfile)) if (required === true) list.push(agent);
     return [...new Set(list)];
   }
+  const liveExceptions = (r) => new Set((r.exceptions || []).filter((e) => !e.until || e.until >= now().slice(0, 10)).map((e) => e.rule));
+  /** A fail counts unless every one of its blockers has a live exception. */
+  const failsFor = (e, exceptions) => {
+    if (e.status !== 'fail') return [];
+    const blockers = (e.findings || []).filter((f) => f.severity === 'blocker');
+    const uncovered = blockers.filter((f) => !exceptions.has(f.id));
+    return !blockers.length || uncovered.length ? [uncovered] : [];
+  };
+  function checkEvidence(r, p, { requireFresh = true, checkFiles = true } = {}) {
+    const problems = [];
+    const exceptions = liveExceptions(r);
+    for (const agent of requiredEvidence(r, p)) {
+      const e = readEvidence(r, agent, p);
+      if (e.missing) { problems.push(t('evidence.missing', { agent, runDir: relRunDir(r, p) })); continue; }
+      if (e.invalid) { problems.push(t('evidence.invalidJson', { agent })); continue; }
+      if (!e.status || !e.git) { problems.push(t('evidence.contract', { agent })); continue; }
+      if (requireFresh) {
+        const fr = freshness(ctx, { ...e, agent, changeId: e.changeId || r.changeId });
+        const changed = fr.changed.length ? ': ' + fr.changed.slice(0, 5).join(', ') + (fr.changed.length > 5 ? '…' : '') : '';
+        if (fr.stale) problems.push(t('evidence.stale', { agent, reason: fr.reason, changed }));
+      }
+      if (e.status === 'blocked') problems.push(t('evidence.blocked', { agent }));
+      for (const uncovered of failsFor(e, exceptions)) {
+        problems.push(t('evidence.fail', { agent, uncovered: uncovered.length ? t('evidence.uncovered', { list: uncovered.map((f) => f.id || f.description).join(', ') }) : '' }));
+      }
+    }
+    const d = phaseDef(r, p);
+    if (checkFiles && d.files && !(d.filesExceptLanes || []).includes(r.lane)) for (const pattern of d.files) {
+      const f = ctx.expand(pattern, { changeId: r.changeId });
+      if (!existsSync(join(PROJECT, f))) problems.push(t('file.missing', { file: f }));
+    }
+    return problems;
+  }
   const relRunDir = (r, p) => [wf.stateDir, 'runs', r.changeId, ...(p != null && groupOf(r, p) ? [`task-${r.task}`] : [])].join('/');
 
   /** Phase ids with a per-task group standing for its own phases. */
@@ -185,6 +224,55 @@ export async function run(argv, { workflow }) {
       }
     }
     return lines;
+  }
+
+  // ---------- fixed rules: a person decides
+  const agents = new Set([
+    ...allPhases(wf.phases).flatMap((p) => [p.agent, p.type === 'check' ? p.id : null, ...(p.steps || []), ...(p.evidence || []),
+      ...Object.keys(p.evidenceIf?.changed || {}), ...Object.keys(p.evidenceIf?.profile || {})]),
+    wf.close?.agent, ...(wf.close?.evidence || []), wf.auditor === 'none' ? null : wf.auditor,
+  ].filter((a) => a && a !== '{auditor}').map((a) => a.toLowerCase()));
+  /** The name of the person who decides, or null when none was given. */
+  const person = (by) => {
+    if (typeof by !== 'string' || !by.trim()) return null;
+    if (agents.has(by.trim().toLowerCase())) refuse(t('by.agent', { name: by }));
+    return by;
+  };
+  const phaseArg = () => pos[0] ?? usage(t('usage'));
+
+  // ---------- KO: refused completions of a phase since it last completed, across returns
+  function koInARow(r, p) {
+    let count = 0;
+    for (const h of r.history) {
+      if (h.phase !== p) continue;
+      if (h.event === 'phase-completed') count = 0;
+      else if (h.event === 'complete-refused') count++;
+    }
+    return count;
+  }
+
+  /** Back to an earlier phase of the lane: the phases from there on are pending again, keeping their totals. */
+  function goBack(r, to) {
+    const list = lanePhases(r);
+    for (const lp of list.slice(list.indexOf(to))) if (r.metrics.phases[lp]) r.metrics.phases[lp].completedAt = null;
+    enterPhase(r, to);
+  }
+
+  // A check phase's evidence: its commands' exit codes and the end of their output
+  function runChecks(r, d) {
+    const commands = [];
+    let output = '';
+    for (const command of d.command ? [d.command] : wf.checks) {
+      const started = Date.now();
+      const res = spawnSync(command, { cwd: PROJECT, shell: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      commands.push({ cmd: command, exitCode: res.status ?? 1, durationMs: Date.now() - started });
+      output += `$ ${command}\n${res.stdout || ''}${res.stderr || ''}`;
+    }
+    const failed = commands.filter((c) => c.exitCode !== 0);
+    const report = { status: failed.length ? 'fail' : 'pass', summary: commands.map((c) => `${c.cmd} → ${c.exitCode}`).join('; '),
+      findings: [], commands, output: output.split('\n').slice(-200).join('\n') };
+    writeEvidence(ctx, { change: r.changeId, agent: d.id, report, task: groupOf(r, d.id) ? r.task : undefined, overwriteMd: true });
+    return failed.map((c) => t('check.failed', { command: c.cmd, code: c.exitCode }));
   }
 
   // ---------- commands
@@ -255,6 +343,112 @@ export async function run(argv, { workflow }) {
         preCheck: d.preCheck ? `evidence.mjs verify --project . --change ${r.changeId}` : null,
         requiredEvidence: requiredEvidence(r, p).map((a) => `${relRunDir(r, p)}/${a}.json`),
         then: `govern.mjs complete ${p}` });
+    }
+    case 'complete': {
+      const p = phaseArg();
+      const r = load(recordId());
+      if (r.phase !== p) refuse(t('phase.notCurrent', { current: r.phase, phase: p }));
+      const d = phaseDef(r, p);
+      if (d.type === 'gate') refuse(t('complete.isGate', { phase: p }));
+      const problems = d.type === 'check' ? runChecks(r, d) : [];
+      problems.push(...checkEvidence(r, p));
+      if (d.preCheck === 'evidence-verify' && existsSync(runDir(ctx, r.changeId))) {
+        for (const e of verifyChange(ctx, r.changeId)) {
+          if (e.auxiliary || (e.valid && !e.stale) || requiredEvidence(r, p).includes(e.agent)) continue;
+          problems.push(e.valid ? t('evidence.stale', { agent: e.agent, reason: e.staleReason, changed: e.changedInScope?.length ? ': ' + e.changedInScope.slice(0, 5).join(', ') : '' })
+            : t('evidence.invalidJson', { agent: e.agent ?? e.file }));
+        }
+      }
+      if (problems.length) {
+        log(r, 'complete-refused', { phase: p, problems });
+        // A phase that sends its work back by itself, when its own evidence failed, while it is within the retry limit;
+        // past it, a person decides
+        const failed = requiredEvidence(r, p).some((a) => failsFor(readEvidence(r, a, p), liveExceptions(r)).length);
+        const to = flowOf(r).returns[p];
+        if (d.onFail === 'return' && failed && to && koInARow(r, p) <= wf.maxRetries) {
+          log(r, 'returned', { phase: p, to });
+          goBack(r, to);
+          save(r);
+          refuse(t('complete.returned', { phase: p, to }), { missing: problems, returnedTo: to });
+        }
+        save(r);
+        refuse(t('complete.refused', { phase: p }), { missing: problems });
+      }
+      log(r, 'phase-completed', { phase: p });
+      finishPhase(r, p);
+      save(r);
+      out({ ok: true, completed: p, nextPhase: r.phase, status: r.status });
+    }
+    case 'approve': {
+      const p = phaseArg();
+      const by = person(opt('--by'));
+      if (!by) usage(t('approve.usage'));
+      const r = load(recordId());
+      if (r.phase !== p) refuse(t('phase.notCurrent', { current: r.phase, phase: p }));
+      const d = phaseDef(r, p);
+      if (d.type !== 'gate') refuse(t('approve.notGate', { phase: p }));
+      const signoffs = wf.lanes[r.lane].signoffs?.[p] ?? [];
+      for (const name of signoffs) if (!opt(`--${name}`)) refuse(t('approve.signoff', { lane: r.lane, phase: p, name }));
+      const summaryProblems = [];
+      for (const sp of expandGroups(r, d.summaryOf || [])) {
+        if (lanePhases(r).includes(sp) && phaseDef(r, sp).type !== 'gate') summaryProblems.push(...checkEvidence(r, sp, { requireFresh: true }));
+      }
+      if (summaryProblems.length) refuse(t('approve.evidence'), { missing: summaryProblems });
+      const st = legacyStamp(ctx);
+      const g = { phase: p, decision: 'approved', by, at: now(), commit: st.head, diffHash: st.diffHash, notes: opt('--notes') || '',
+        ...Object.fromEntries(signoffs.map((name) => [name, opt(`--${name}`)])) };
+      r.gates.push(g);
+      log(r, 'gate-approved', { phase: p, by });
+      finishPhase(r, p);
+      save(r);
+      out({ ok: true, approved: p, by, nextPhase: r.phase, status: r.status });
+    }
+    case 'reject': {
+      const p = phaseArg();
+      const by = person(opt('--by')), reason = opt('--reason');
+      if (!by || !reason) usage(t('reject.usage'));
+      const r = load(recordId());
+      if (r.phase !== p) refuse(t('phase.notCurrent', { current: r.phase, phase: p }));
+      // the lane's own return, which already falls back to the nearest earlier phase the lane keeps
+      const to = opt('--to') || flowOf(r).returns[p] || p;
+      const list = lanePhases(r);
+      if (!list.includes(to)) refuse(t('reject.notInLane', { phase: to, lane: r.lane }));
+      if (list.indexOf(to) > list.indexOf(p)) refuse(t('reject.forward'));
+      r.gates.push({ phase: p, decision: 'rejected', by, at: now(), reason, returnTo: to });
+      log(r, 'rejected', { phase: p, by, reason, to });
+      goBack(r, to);
+      save(r);
+      out({ ok: true, rejected: p, returnedTo: to, reason });
+    }
+    case 'lane': {
+      const lane = pos[0], by = person(opt('--by'));
+      if (!Object.hasOwn(wf.lanes, lane || '') || !by) usage(t('lane.usage'));
+      const r = load(recordId());
+      const up = wf.laneOrder.indexOf(lane) > wf.laneOrder.indexOf(r.lane);
+      if (!up && !flag('--allow-downgrade')) refuse(t('lane.downgrade', { from: r.lane, to: lane }));
+      const from = r.lane;
+      r.lane = lane;
+      log(r, 'lane-changed', { from, to: lane, by, reason: opt('--reason') || '' });
+      // the first phase of the new lane that wasn't completed; with none, the new lane has ended
+      const done = new Set(Object.entries(r.metrics.phases).filter(([, m]) => m.completedAt).map(([k]) => k));
+      const target = lanePhases(r).find((x) => !done.has(x));
+      if (target === undefined) {
+        if (r.phase != null) log(r, 'lane-completed');
+        r.phase = null;
+        r.status = flowOf(r).close ? 'closing' : 'ready-to-close';
+      } else if (target !== r.phase) enterPhase(r, target);
+      save(r);
+      out({ ok: true, lane, from, phase: r.phase });
+    }
+    case 'except': {
+      const rule = opt('--rule'), reason = opt('--reason'), by = person(opt('--by')), until = opt('--until');
+      if (!rule || !reason || !by) usage(t('except.usage'));
+      if (until && !/^\d{4}-\d{2}-\d{2}$/.test(until)) usage(t('except.until'));
+      const r = load(recordId());
+      r.exceptions.push({ rule, reason, approvedBy: by, at: now(), scope: opt('--scope') || null, until: until || null });
+      log(r, 'exception-added', { rule, by });
+      save(r);
+      out({ ok: true, exception: rule });
     }
     default:
       usage(t('usage'));

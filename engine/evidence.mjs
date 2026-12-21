@@ -57,6 +57,22 @@ function keepPrevious(dir, agent) {
   if (existsSync(join(dir, `${agent}.md`))) copyFileSync(join(dir, `${agent}.md`), join(history, `${name}.md`));
 }
 
+/**
+ * Stamps a report and writes it as an agent's evidence, keeping the one it replaces. Returns the problems that make
+ * it invalid, and writes nothing then.
+ */
+export function writeEvidence(ctx, { change, agent, report, task, overwriteMd = false }) {
+  const r = { ...report, agent, changeId: change, generatedAt: new Date().toISOString(), git: scopeStamp(ctx, agent, change), ...(task ? { task } : {}) };
+  const errors = validate(ctx.t, r);
+  if (errors.length) return { errors };
+  const dir = runDir(ctx, change, task);
+  mkdirSync(dir, { recursive: true });
+  keepPrevious(dir, agent);
+  writeFileSync(join(dir, `${agent}.json`), JSON.stringify(r, null, 2));
+  if (!existsSync(join(dir, `${agent}.md`)) || overwriteMd) writeFileSync(join(dir, `${agent}.md`), toMd(ctx.t, r) + '\n');
+  return { errors, path: join(dir, agent) };
+}
+
 function readRows(ctx, dir, task) {
   const rows = [];
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.json'))) {
@@ -115,16 +131,10 @@ export async function run(argv, { workflow }) {
   if (cmd === 'write') {
     const change = opt('--change'), agent = opt('--agent'), file = opt('--file'), task = opt('--task');
     if (!change || !agent || !file) { console.error(t('ev.writeUsage')); process.exit(2); }
-    const r = JSON.parse(readFileSync(file, 'utf8'));
-    Object.assign(r, { agent, changeId: change, generatedAt: new Date().toISOString(), git: scopeStamp(ctx, agent, change), ...(task ? { task } : {}) });
-    const errs = validate(t, r);
-    if (errs.length) { console.error(t('ev.invalid', { errors: errs.join('; ') })); process.exit(1); }
-    const dir = runDir(ctx, change, task);
-    mkdirSync(dir, { recursive: true });
-    keepPrevious(dir, agent);
-    writeFileSync(join(dir, `${agent}.json`), JSON.stringify(r, null, 2));
-    if (!existsSync(join(dir, `${agent}.md`)) || rest.includes('--overwrite-md')) writeFileSync(join(dir, `${agent}.md`), toMd(t, r) + '\n');
-    console.log(t('ev.written', { path: join(dir, agent) }));
+    const report = JSON.parse(readFileSync(file, 'utf8'));
+    const { errors, path } = writeEvidence(ctx, { change, agent, report, task, overwriteMd: rest.includes('--overwrite-md') });
+    if (errors.length) { console.error(t('ev.invalid', { errors: errors.join('; ') })); process.exit(1); }
+    console.log(t('ev.written', { path }));
     process.exit(0);
   }
 
