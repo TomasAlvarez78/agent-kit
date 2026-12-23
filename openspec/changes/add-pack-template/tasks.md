@@ -2,7 +2,7 @@
 
 ## 1. A pack that runs
 
-- [ ] 1.1 Add `bin/new-pack.mjs` and the first part of `template/`: the flow, the three commands, `scripts/sync-engine.mjs`, `package.json`, `.gitignore` and `.gitattributes`. Verify with the "create: default folder", "refuse", "install", "copy: update" and "copy: uncommitted changes in the kit" tests in `test/new-pack.test.js`
+- [x] 1.1 Add `bin/new-pack.mjs` and the first part of `template/`: the flow, the three commands, `scripts/sync-engine.mjs`, `package.json`, `.gitignore` and `.gitattributes`. Verify with the "create: default folder", "refuse", "install", "copy: update" and "copy: uncommitted changes in the kit" tests in `test/new-pack.test.js`
 - [ ] 1.2 Add the agents and the skill to the template. Verify with the "create: new pack" and "skill" tests
 
 ## 2. A pack that tests itself
