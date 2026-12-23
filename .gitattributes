@@ -1,0 +1,2 @@
+# new-pack copies these files as they are, so a pack is the same whatever system creates it
+template/** text eol=lf

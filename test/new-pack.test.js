@@ -6,6 +6,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadWorkflow } from '../lib/workflow.mjs';
 
 delete process.env.AGENT_KIT; // the packs must find the kit by themselves
 const KIT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -46,6 +47,18 @@ function demoPack() {
   }
   return shared;
 }
+
+test('create: new pack', () => {
+  const dir = demoPack();
+  const flow = loadWorkflow(read(skillOf(dir), 'workflow.json'));
+  assert.equal(flow.name, 'demo');
+  assert.equal(flow.stateDir, '.agents/demo');
+  assert.match(read(skillOf(dir), 'SKILL.md'), /^---\nname: demo-flow\n/);
+  assert.deepEqual(readdirSync(join(dir, '.claude', 'skills')), ['demo-flow']);
+  const agents = readdirSync(join(dir, '.claude', 'agents')).sort();
+  assert.deepEqual(agents, ['demo-finisher.md', 'demo-writer.md']);
+  for (const f of agents) assert.ok(read(dir, '.claude', 'agents', f).startsWith(`---\nname: ${f.slice(0, -3)}\n`), f);
+});
 
 test('create: default folder', () => {
   const kit = cloneKit();
@@ -113,11 +126,16 @@ test('install: copied into a repository', () => {
   git(repo, 'commit', '-q', '-m', 'chore: init');
   git(repo, 'switch', '-q', '-c', 'feat/first-change');
 
-  const report = join(temp(), 'report.json');
-  writeFileSync(report, JSON.stringify({ status: 'pass', summary: 'Done', findings: [] }));
   const command = (name, ...args) => ok(node([join(skillOf(repo), `${name}.mjs`), ...args], repo)).stdout;
   const govern = (...args) => JSON.parse(command('govern', ...args, '--json'));
-  const evidence = (agent) => command('evidence', 'write', '--change', 'first-change', '--agent', agent, '--file', report);
+  // with the command and the report file that the agent's own instructions give
+  const evidence = (agent) => {
+    const args = read(repo, '.claude', 'agents', `${agent}.md`).match(/evidence\.mjs (write .*)/)[1].replaceAll('<changeId>', 'first-change').split(' ');
+    const report = join(repo, args[args.indexOf('--file') + 1]);
+    mkdirSync(dirname(report), { recursive: true });
+    writeFileSync(report, JSON.stringify({ status: 'pass', summary: 'Done', findings: [] }));
+    command('evidence', ...args);
+  };
 
   govern('start', '--change', 'first-change', '--lane', 'default');
   assert.equal(govern('next').agent, 'demo-writer');
@@ -127,10 +145,49 @@ test('install: copied into a repository', () => {
   assert.equal(govern('next').agent, 'demo-finisher');
   evidence('demo-finisher');
   govern('complete', 'finish');
+  // .agents/ isn't ignored here: a report must not make another agent's evidence out of date
+  assert.ok(JSON.parse(command('evidence', 'verify', '--change', 'first-change')).ok);
   govern('close');
   assert.equal(govern('status', '--change', 'first-change').status, 'closed');
   assert.match(command('board', '--terminal', '--once'), /first-change/);
   assert.ok(existsSync(join(repo, '.agents', 'demo', 'governance', 'first-change.json')));
+});
+
+/** A part of the skill, from its heading to the next one of any level. */
+function section(skill, heading) {
+  const lines = skill.split('\n');
+  const from = lines.findIndex((l) => l.replace(/^#+ /, '') === heading && l.startsWith('#'));
+  assert.ok(from >= 0, `the skill has no "${heading}"`);
+  const to = lines.findIndex((l, i) => i > from && /^#+ /.test(l));
+  return lines.slice(from, to < 0 ? undefined : to).join('\n');
+}
+
+test('skill: covers every answer of next', () => {
+  const skill = read(skillOf(demoPack()), 'SKILL.md');
+  const has = (heading, ...parts) => { for (const p of parts) assert.ok(section(skill, heading).includes(p), `"${heading}" doesn't cover ${p}`); };
+  has('Loop', '`agent`', '`check`', '`human-gate`', '`commands`', '`closed`', '`govern.mjs close`', '`askPerson`', '`message`');
+  has('Agent phase', '`preCheck`', '`agent`', '`steps`', '`mode`', '`inputs`', '`task`', '`requiredEvidence`', '`then`', '`missing`', '`returnedTo`');
+  has('Gate', '`summary`', '`signoffs`', '`testExceptions`', '`approve <phase>', '`reject <phase>');
+  has('Close', '`agent`', '`mode`', '`inputs`', '`evidence`', '`close`');
+});
+
+test('skill: only a person approves', () => {
+  const gate = section(read(skillOf(demoPack()), 'SKILL.md'), 'Gate');
+  assert.match(gate, /Wait for an explicit answer/);
+  assert.match(gate, /name of the person who decided/);
+  assert.match(gate, /approve <phase> --by <name>/);
+});
+
+test('skill: fixed rules', () => {
+  const dir = demoPack();
+  const agents = join(dir, '.claude', 'agents');
+  const files = [join(skillOf(dir), 'SKILL.md'), ...readdirSync(agents).map((f) => join(agents, f))];
+  assert.equal(files.length, 3);
+  for (const f of files) {
+    const rules = section(read(f), 'Fixed rules');
+    for (const rule of ['Only a person approves a gate, by name.', 'No push, `--force` or `reset --hard`.', 'No commits on protected branches.',
+      'Evidence is never deleted.']) assert.ok(rules.includes(rule), `${f} lacks "${rule}"`);
+  }
 });
 
 test('copy: update', () => {
