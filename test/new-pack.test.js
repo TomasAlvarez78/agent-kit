@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadWorkflow } from '../lib/workflow.mjs';
 
 delete process.env.AGENT_KIT; // the packs must find the kit by themselves
@@ -153,6 +153,72 @@ test('install: copied into a repository', () => {
   assert.ok(existsSync(join(repo, '.agents', 'demo', 'governance', 'first-change.json')));
 });
 
+/** Runs a pack's own tests. Without NODE_TEST_CONTEXT, or node would report them to this run and hide a failure. */
+function packTests(dir, { env = {}, file = 'test/**/*.test.js' } = {}) {
+  const { NODE_TEST_CONTEXT, FORCE_COLOR, ...own } = process.env;
+  const r = spawnSync(process.execPath, ['--test', file], { cwd: dir, encoding: 'utf8', env: { ...own, AGENT_KIT: KIT, ...env } });
+  const count = (what) => Number(r.stdout.match(new RegExp(`^. ${what} (\\d+)$`, 'm'))?.[1]);
+  return { status: r.status, out: r.stdout + r.stderr, passed: count('pass'), failed: count('fail'), skipped: count('skipped') };
+}
+function packCopy() {
+  const dir = join(temp(), 'demo');
+  cpSync(demoPack(), dir, { recursive: true });
+  return dir;
+}
+
+test('pack tests: pass as created', () => {
+  // every node process of the pack's tests writes down the programs it starts
+  const dir = temp();
+  const log = join(dir, 'started.txt');
+  const spy = join(dir, 'spy.mjs');
+  writeFileSync(spy, `import cp from 'node:child_process';
+import { appendFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync']) {
+  const start = cp[name];
+  cp[name] = (command, ...rest) => { appendFileSync(${JSON.stringify(log)}, command + '\\n'); return start(command, ...rest); };
+}
+syncBuiltinESMExports();
+`);
+  const r = packTests(demoPack(), { env: { NODE_OPTIONS: `--import=${pathToFileURL(spy).href}` } });
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual([r.passed, r.failed, r.skipped], [4, 0, 0], r.out);
+  assert.match(r.out, /lane default: from start to close, without a ticket/);
+  assert.match(r.out, /lane default: from start to close, with a ticket/);
+  const started = new Set(read(log).trim().split('\n'));
+  assert.deepEqual([...started].sort(), [process.execPath, 'git'].sort(), 'only git and node may run, never an AI tool');
+});
+
+test('pack tests: agent without its file', () => {
+  const dir = packCopy();
+  rmSync(join(dir, '.claude', 'agents', 'demo-writer.md'));
+  const r = packTests(dir);
+  assert.equal(r.status, 1);
+  assert.equal(r.failed, 1, r.out);
+  assert.match(r.out, /agents without a file in \.claude\/agents\/: demo-writer\n/);
+});
+
+test('pack tests: another flow, with an auditor that is a CLI', () => {
+  const dir = packCopy();
+  const file = join(skillOf(dir), 'workflow.json');
+  writeFileSync(file, JSON.stringify({
+    version: 1, name: 'demo', auditor: 'agy', unit: 'task', baseBranch: 'develop', language: 'es',
+    phases: [
+      { id: 'propose', name: 'Propose', type: 'agent', agent: 'demo-writer', files: ['openspec/changes/{changeId}/tasks.md'] },
+      { id: 'agree', name: 'Agree', type: 'gate', summaryOf: ['propose'], freezesCode: false },
+      { id: 'each', name: 'Each task', type: 'per-task', phases: [
+        { id: 'code', name: 'Code', type: 'agent', agent: 'demo-writer', steps: ['demo-writer', 'demo-finisher'], evidence: ['demo-writer', 'demo-finisher'] },
+        { id: 'audit', name: 'Audit', type: 'agent', agent: '{auditor}', evidence: ['{auditor}'], preCheck: 'evidence-verify' }] },
+      { id: 'merge', name: 'Merge', type: 'gate', summaryOf: ['each'] }],
+    returns: { agree: 'propose', audit: 'code', merge: 'each' },
+    lanes: { fix: { phases: ['each', 'merge'] }, full: { signoffs: { merge: ['security'] } } },
+    close: { agent: 'demo-finisher', mode: 'archive', evidence: ['demo-archive'], exceptLanes: ['fix'] },
+  }));
+  const r = packTests(dir, { file: 'test/pack.test.js' });
+  assert.equal(r.status, 0, r.out);
+  assert.equal(r.passed, 5, r.out);
+});
+
 /** A part of the skill, from its heading to the next one of any level. */
 function section(skill, heading) {
   const lines = skill.split('\n');
@@ -226,4 +292,27 @@ test('copy: uncommitted changes in the kit', () => {
   const copy = read(skillOf(join(kit, '..', 'demo-agents')), 'engine', 'stamp.mjs');
   assert.ok(!copy.includes('// not committed'));
   assert.equal(copy.slice(copy.indexOf('\n') + 1), committed(kit, 'engine/stamp.mjs'));
+});
+
+test('copy: changed by hand', () => {
+  const change = {
+    'engine/stamp.mjs': (skill) => appendFileSync(join(skill, 'engine', 'stamp.mjs'), '// mine\n'),
+    'lib/mine.mjs': (skill) => cpSync(join(skill, 'lib', 'tasks.mjs'), join(skill, 'lib', 'mine.mjs')),
+    'lib/tasks.mjs': (skill) => rmSync(join(skill, 'lib', 'tasks.mjs')),
+  };
+  for (const [path, edit] of Object.entries(change)) {
+    const dir = packCopy();
+    edit(skillOf(dir));
+    const r = packTests(dir, { file: 'test/engine-copy.test.js' });
+    assert.equal(r.status, 1, `${path}\n${r.out}`);
+    assert.match(r.out, new RegExp(`(${path} was changed by hand|(added|removed): ${path})`));
+  }
+});
+
+test('copy: kit not found', () => {
+  const nowhere = join(temp(), 'no-kit');
+  const r = packTests(demoPack(), { env: { AGENT_KIT: nowhere } });
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual([r.passed, r.failed, r.skipped], [3, 0, 1], r.out);
+  assert.ok(r.out.includes(nowhere), r.out);
 });

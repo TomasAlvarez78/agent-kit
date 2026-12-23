@@ -7,7 +7,7 @@
 
 ## 2. A pack that tests itself
 
-- [ ] 2.1 Add the pack's own tests to the template: the walk through every lane, the agents' files and the copy check. Verify with the "pack tests", "copy: changed by hand" and "copy: kit not found" tests, which run them in a created pack
+- [x] 2.1 Add the pack's own tests to the template: the walk through every lane, the agents' files and the copy check. Verify with the "pack tests", "copy: changed by hand" and "copy: kit not found" tests, which run them in a created pack
 
 ## 3. Docs
 
