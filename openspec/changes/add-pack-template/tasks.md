@@ -11,7 +11,7 @@
 
 ## 3. Docs
 
-- [ ] 3.1 Add the pack's `README.md` to the template, and explain in the kit's `README.md` how to create, change, install and update a pack. Verify that the commands of both run as written, on a pack created for it
+- [x] 3.1 Add the pack's `README.md` to the template, and explain in the kit's `README.md` how to create, change, install and update a pack. Verify that the commands of both run as written, on a pack created for it
 
 ## Workflow follow-up
 

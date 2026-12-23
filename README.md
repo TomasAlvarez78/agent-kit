@@ -102,12 +102,30 @@ await run(process.argv.slice(2), { workflow: new URL('./workflow.json', import.m
 a file so that a version bump alone doesn't make evidence out of date, and a project may replace the pack's flow with
 its own `<stateDir>/workflow.json`.
 
-## Copying the engine into a pack
+## Creating a pack
 
-A pack that is installed into other repositories can't depend on the kit's folder, so it keeps a copy of `engine/`
-and `lib/`. The pack's sync script copies them from the kit and writes the kit's commit in a header line of each
-copied file; a test of the pack fails when the copy differs from what that commit had. To update the engine in a pack,
-commit in the kit first, then run the pack's sync script and its tests.
+```sh
+node bin/new-pack.mjs demo
+cd ../demo-agents
+git init
+npm test
+```
+
+This creates a pack called `demo` in `demo-agents`, next to the kit, or in the folder given with `--dir <folder>`. It
+never writes into a folder that has something in it. The pack works as created: a three-phase flow (agent, gate, agent),
+its two agents, the skill that runs the flow, and tests that take a change through it.
+
+- **Change it:** edit its `workflow.json`, agents and skill. Its tests follow the flow, and its own `README.md` explains
+  the rest.
+- **Install it:** copy its `.claude/` folder into a repository. Nothing else is needed there, not even the kit.
+- **Update its engine:** commit in the kit, then run `node scripts/sync-engine.mjs` and `npm test` in the pack.
+
+A pack is installed into other repositories, so it can't depend on the kit's folder: it keeps a copy of `engine/` and
+`lib/`. Each copied file names the kit's commit in its first line, and a test of the pack fails when the copy differs
+from what that commit had. The rest of the pack belongs to its author, and later changes to the template don't reach it.
+
+`template/` is what `new-pack` copies. The pack's name is written `__pack__` there, and a leading dot `dot-`, so that
+nothing in it acts on the kit itself.
 
 ## Tests
 
