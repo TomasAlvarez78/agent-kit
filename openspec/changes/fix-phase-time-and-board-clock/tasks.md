@@ -2,7 +2,7 @@
 
 ## 1. Time of every visit
 
-- [ ] 1.1 Add the visit to the phase's totals when a change goes back, by `reject` or by `onFail`, and update "Tested by" in the engine delta. Verify with the new tests "metrics: rejected gate", "metrics: iterations of a rejected phase" and "metrics: sent back by itself" in `test/engine/govern.test.js`, which fail without the fix
+- [x] 1.1 Add the visit to the phase's totals when a change goes back, by `reject` or by `onFail`, and update "Tested by" in the engine delta. Verify with the new tests "metrics: rejected gate", "metrics: iterations of a rejected phase" and "metrics: sent back by itself" in `test/engine/govern.test.js`, which fail without the fix
 - [ ] 1.2 Do the same when a lane change leaves the current phase, and only then. Verify with the new tests "metrics: left by a lane change", which fails without the fix, and "metrics: lane change that stays", which guards against counting twice
 
 ## 2. Local times

@@ -27,4 +27,4 @@ Leaving a phase without completing it SHALL NOT mark it as completed.
 - **WHEN** a lane change keeps the current phase, which is completed 10 minutes after it was entered
 - **THEN** `status` shows 10 minutes for that phase
 
-No test yet
+Tested by: test/engine/govern.test.js "metrics: rejected gate", "metrics: iterations of a rejected phase", "metrics: sent back by itself"
