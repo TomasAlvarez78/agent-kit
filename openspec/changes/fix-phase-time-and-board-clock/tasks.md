@@ -7,7 +7,7 @@
 
 ## 2. Local times
 
-- [ ] 2.1 Show the terminal board's events in local time, and update "Tested by" in the board delta. Verify with the new test "terminal: local time" in `test/engine/board.test.js`, which fails without the fix
+- [x] 2.1 Show the terminal board's events in local time, and update "Tested by" in the board delta. Verify with the new test "terminal: local time" in `test/engine/board.test.js`, which fails without the fix
 
 ## Workflow follow-up
 
