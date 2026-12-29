@@ -49,6 +49,22 @@ test('terminal once', (t) => {
   assert.match(r.stdout, /Governance · kit-repo-/);
 });
 
+test('terminal: local time', (t) => {
+  const repo = started(t);
+  const r = repo.record('DEMO-1');
+  r.history.at(-1).at = '2026-01-05T10:00:00.000Z';
+  repo.write('.demo/governance/DEMO-1.json', JSON.stringify(r, null, 2));
+  const zone = process.env.TZ;
+  t.after(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; });
+  process.env.TZ = 'Asia/Kolkata';
+  // 15:30, written as this machine's locale does
+  const local = new Date('2026-01-05T10:00:00Z').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+  const { stdout } = ok(repo.node('board.mjs', ['--terminal', '--once']));
+  assert.match(local, /30/);
+  assert.ok(stdout.includes(`  ${local}  `), stdout);
+  assert.doesNotMatch(stdout, /^ {2}10:00 {2}/m);
+});
+
 test('a made-up flow', async (t) => {
   const flow = packFlow();
   flow.phases[0].name = 'Dream it up';

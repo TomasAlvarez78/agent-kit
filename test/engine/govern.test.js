@@ -655,3 +655,68 @@ test('retries: over the limit', (t) => {
   ok(repo.gov('reject', 'approve-plan', '--by', 'alice', '--reason', 'again'));
   assert.equal(ok(repo.gov('next')).askPerson, undefined);
 });
+
+// ---------- time and iterations of every visit
+/** Makes the visit in progress start some minutes earlier, instead of waiting. */
+function age(repo, minutes) {
+  const r = repo.record('DEMO-1');
+  const m = r.metrics.phases[r.phase];
+  m.enteredAt = new Date(Date.parse(m.enteredAt) - minutes * 60000).toISOString();
+  repo.write('.demo/governance/DEMO-1.json', JSON.stringify(r, null, 2));
+}
+const metricsOf = (repo, phase) => ok(repo.gov('status')).metrics[phase];
+
+test('metrics: rejected gate', (t) => {
+  const repo = makeRepo(t);
+  walk(repo, 'full', 'approve-plan');
+  age(repo, 10);
+  ok(repo.gov('reject', 'approve-plan', '--by', 'alice', '--reason', 'unclear'));
+  assert.equal(repo.record('DEMO-1').metrics.phases['approve-plan'].completedAt, null);
+  walk(repo, 'full', 'approve-plan');
+  age(repo, 5);
+  ok(repo.gov('approve', 'approve-plan', '--by', 'alice'));
+  assert.equal(metricsOf(repo, 'approve-plan').minutes, 15);
+});
+
+test('metrics: iterations of a rejected phase', (t) => {
+  const repo = makeRepo(t);
+  const change = walk(repo, 'full', 'build');
+  repo.write(`.demo/runs/${change}/iterations.json`, JSON.stringify({ runs: [{}, {}] }));
+  ok(repo.gov('reject', 'build', '--by', 'alice', '--reason', 'broken'));
+  assert.equal(metricsOf(repo, 'build').iterations, 2);
+  assert.equal(repo.record('DEMO-1').metrics.phases.build.completedAt, null);
+});
+
+test('metrics: sent back by itself', (t) => {
+  const repo = makeRepo(t, { flow: reviewReturns(2) });
+  const change = walk(repo, 'full', 'review');
+  age(repo, 10);
+  repo.writeEv(change, 'reviewer', { status: 'fail' });
+  assert.equal(refusal(repo.gov('complete', 'review')).returnedTo, 'code');
+  assert.equal(metricsOf(repo, 'review').minutes, 10);
+  assert.equal(repo.record('DEMO-1').metrics.phases.review.completedAt, null);
+});
+
+test('metrics: left by a lane change', (t) => {
+  const repo = makeRepo(t);
+  walk(repo, 'small', 'code');
+  age(repo, 10);
+  assert.equal(ok(repo.gov('lane', 'full', '--by', 'alice', '--reason', 'bigger')).phase, 'approve-plan');
+  assert.equal(metricsOf(repo, 'code').minutes, 10);
+  assert.equal(repo.record('DEMO-1').metrics.phases.code.completedAt, null);
+  // the new lane has ended: the phase is left too
+  walk(repo, 'full', 'approve-merge');
+  age(repo, 10);
+  assert.equal(ok(repo.gov('lane', 'look', '--by', 'alice', '--allow-downgrade')).phase, null);
+  assert.equal(metricsOf(repo, 'approve-merge').minutes, 10);
+});
+
+test('metrics: lane change that stays', (t) => {
+  const repo = makeRepo(t);
+  const change = walk(repo, 'full', 'code');
+  age(repo, 10);
+  assert.equal(ok(repo.gov('lane', 'major', '--by', 'alice', '--reason', 'breaking')).phase, 'code');
+  for (const agent of ['writer', 'tester']) repo.writeEv(change, agent);
+  ok(repo.gov('complete', 'code'));
+  assert.equal(metricsOf(repo, 'code').minutes, 10);
+});

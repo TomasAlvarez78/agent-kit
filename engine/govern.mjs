@@ -195,16 +195,20 @@ export async function run(argv, { workflow }) {
     };
     log(r, 'phase-entered', { phase: p });
   }
-  function finishPhase(r, p) {
+  /** Adds the visit that ends now to the phase's totals, whether or not it completes the phase. */
+  function addVisit(r, p) {
     const m = r.metrics.phases[p] || {};
-    m.completedAt = now();
-    const deltaSec = m.enteredAt ? Math.max(0, Math.round((Date.parse(m.completedAt) - Date.parse(m.enteredAt)) / 1000)) : 0;
+    const deltaSec = m.enteredAt ? Math.max(0, Math.round((Date.now() - Date.parse(m.enteredAt)) / 1000)) : 0;
     const deltaIter = Math.max(0, iterationsCount(r) - (m.iterationsAtEntry || 0));
     m.totalSeconds = (m.totalSeconds || 0) + deltaSec;
     m.totalIterations = (m.totalIterations || 0) + deltaIter;
     m.minutes = Math.round(m.totalSeconds / 60);
     m.iterations = m.totalIterations;
     r.metrics.phases[p] = m;
+  }
+  function finishPhase(r, p) {
+    addVisit(r, p);
+    r.metrics.phases[p].completedAt = now();
     // the group's last phase ends its task: the group starts again at the next task, if any
     const g = groupOf(r, p);
     if (g && p === g.phases.at(-1).id) {
@@ -367,6 +371,7 @@ export async function run(argv, { workflow }) {
   const landing = (r, to) => flowOf(r).phases.find((g) => g.id === to && g.type === 'per-task')?.phases[0].id ?? to;
   /** Back to an earlier phase of the lane: the phases from there on are pending again, keeping their totals. */
   function goBack(r, to) {
+    addVisit(r, r.phase);
     const first = landing(r, to);
     const list = lanePhases(r);
     const cleared = list.slice(list.indexOf(first));
@@ -566,6 +571,7 @@ export async function run(argv, { workflow }) {
       // the first phase of the new lane that wasn't completed; with none, the new lane has ended
       const done = new Set(Object.entries(r.metrics.phases).filter(([, m]) => m.completedAt).map(([k]) => k));
       const target = lanePhases(r).find((x) => !done.has(x));
+      if (r.phase != null && target !== r.phase) addVisit(r, r.phase);
       if (target === undefined) {
         if (r.phase != null) log(r, 'lane-completed');
         r.phase = null;
