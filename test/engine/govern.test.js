@@ -696,3 +696,27 @@ test('metrics: sent back by itself', (t) => {
   assert.equal(metricsOf(repo, 'review').minutes, 10);
   assert.equal(repo.record('DEMO-1').metrics.phases.review.completedAt, null);
 });
+
+test('metrics: left by a lane change', (t) => {
+  const repo = makeRepo(t);
+  walk(repo, 'small', 'code');
+  age(repo, 10);
+  assert.equal(ok(repo.gov('lane', 'full', '--by', 'alice', '--reason', 'bigger')).phase, 'approve-plan');
+  assert.equal(metricsOf(repo, 'code').minutes, 10);
+  assert.equal(repo.record('DEMO-1').metrics.phases.code.completedAt, null);
+  // the new lane has ended: the phase is left too
+  walk(repo, 'full', 'approve-merge');
+  age(repo, 10);
+  assert.equal(ok(repo.gov('lane', 'look', '--by', 'alice', '--allow-downgrade')).phase, null);
+  assert.equal(metricsOf(repo, 'approve-merge').minutes, 10);
+});
+
+test('metrics: lane change that stays', (t) => {
+  const repo = makeRepo(t);
+  const change = walk(repo, 'full', 'code');
+  age(repo, 10);
+  assert.equal(ok(repo.gov('lane', 'major', '--by', 'alice', '--reason', 'breaking')).phase, 'code');
+  for (const agent of ['writer', 'tester']) repo.writeEv(change, agent);
+  ok(repo.gov('complete', 'code'));
+  assert.equal(metricsOf(repo, 'code').minutes, 10);
+});

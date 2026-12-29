@@ -571,6 +571,7 @@ export async function run(argv, { workflow }) {
       // the first phase of the new lane that wasn't completed; with none, the new lane has ended
       const done = new Set(Object.entries(r.metrics.phases).filter(([, m]) => m.completedAt).map(([k]) => k));
       const target = lanePhases(r).find((x) => !done.has(x));
+      if (r.phase != null && target !== r.phase) addVisit(r, r.phase);
       if (target === undefined) {
         if (r.phase != null) log(r, 'lane-completed');
         r.phase = null;
