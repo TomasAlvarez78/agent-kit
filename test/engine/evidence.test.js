@@ -57,6 +57,42 @@ test('version-sensitive agent', (t) => {
   assert.deepEqual(writer.changedInScope, ['package.json']);
 });
 
+// What verify says of evidence written over PLAN, by an agent with every file in its scope, once `after` replaces it
+const TASKS = 'openspec/changes/demo-1-x/tasks.md';
+const PLAN = '# Tasks\n\n- [x] 1.1 Add the loader\n- [ ] 1.2 Draw the panel\n- [ ] Update the README\n';
+function afterEdit(t, after, file = TASKS) {
+  const { evidence, write, writeEv } = makeRepo(t);
+  write(file, PLAN);
+  writeEv('demo-1-x', 'someone');
+  write(file, after);
+  return json(evidence('verify', '--change', 'demo-1-x')).evidences[0];
+}
+
+test('task marks: ticked and unticked', (t) => {
+  assert.equal(afterEdit(t, '# Tasks\n\n- [ ] 1.1 Add the loader\n- [ X ] 1.2 Draw the panel\n- [x] Update the README\n').stale, false);
+});
+
+test('task marks: plan changed', (t) => {
+  const ticked = PLAN.replace('- [ ] 1.2', '- [x] 1.2');
+  for (const after of [
+    `${ticked}- [ ] 1.3 Add a filter\n`,
+    ticked.replace('- [x] 1.1 Add the loader\n', ''),
+    ticked.replace('Draw the panel', 'Draw the panel, without [x] in the title'),
+    PLAN.replace('- [ ] 1.2', '- [~] 1.2'),
+  ]) {
+    const e = afterEdit(t, after);
+    assert.equal(e.stale, true, after);
+    assert.deepEqual(e.changedInScope, [TASKS]);
+  }
+});
+
+test('task marks: another file', (t) => {
+  const other = 'openspec/changes/demo-2-y/tasks.md';
+  const e = afterEdit(t, PLAN.replace('- [ ] 1.2', '- [x] 1.2'), other);
+  assert.equal(e.stale, true);
+  assert.deepEqual(e.changedInScope, [other]);
+});
+
 test('task folders', (t) => {
   const { evidence, write, writeEv } = makeRepo(t);
   writeEv('demo-1-x', 'writer', { task: '1.1' });
