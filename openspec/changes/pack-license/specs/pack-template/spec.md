@@ -23,4 +23,4 @@ missing or was changed, and SHALL skip that check together with the engine's whe
 - **WHEN** the sync script runs with a kit commit that has no license
 - **THEN** it fails with a message that names the file, and the pack's copy stays as it was
 
-Tested by: No test yet
+Tested by: test/new-pack.test.js "license: new pack", "license: updated with the engine", "license: missing or changed", "license: kit without one"
