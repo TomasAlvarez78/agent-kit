@@ -319,22 +319,27 @@ export async function run(argv, { workflow }) {
   }
 
   // ---------- frozen code after a freezing gate
-  function frozenViolations(r, sincePhase) {
+  /** The files changed since a freezing gate was approved, or null when it has no approval with a snapshot. */
+  function frozenChanges(r, sincePhase) {
     const gate = [...r.gates].reverse().find((g) => g.phase === sincePhase && g.decision === 'approved');
-    if (!gate?.snapshot) return [t('freeze.noApproval', { phase: sincePhase })];
+    if (!gate?.snapshot) return null;
     const allowed = wf.freeze.allowed.map((g) => ctx.expand(g, { changeId: r.changeId }));
     const versionOnly = new Set(versionFiles(ctx));
     // the snapshot's files are hashed directly: after a merge into the base branch they leave the diff, and that
     // doesn't mean they changed
     const cur = { ...snapshot(), ...Object.fromEntries(Object.keys(gate.snapshot).map((f) => [f, fileHash(f)])) };
-    const issues = [];
+    const files = [];
     for (const f of new Set([...Object.keys(gate.snapshot), ...Object.keys(cur)])) {
       if (gate.snapshot[f] === cur[f]) continue;
       if (versionOnly.has(f) ? onlyVersionChanged(f, gate) : matchesAny(allowed, f)) continue;
-      issues.push(t('freeze.changed', { file: f, phase: sincePhase }));
+      files.push(f);
     }
-    return issues;
+    return files;
   }
+  const frozenIssue = (file, phase) => t('freeze.changed', { file, phase });
+  const frozenViolations = (r, phase) => frozenChanges(r, phase)?.map((f) => frozenIssue(f, phase)) ?? [t('freeze.noApproval', { phase })];
+  /** The freezing gates that a person approved. */
+  const freezingGates = (r) => [...new Set(r.gates.filter((g) => g.decision === 'approved' && phaseDef(r, g.phase)?.freezesCode).map((g) => g.phase))];
   function onlyVersionChanged(f, gate) {
     const before = gate.contents?.[f];
     if (before == null || !existsSync(join(PROJECT, f))) return false;
@@ -630,11 +635,14 @@ export async function run(argv, { workflow }) {
         }
       }
       if (problems.length) refuse(t('close.refused'), { missing: problems });
+      // the state of the frozen files at this moment: later work changes them too. It doesn't stop the close, because
+      // the lane has ended and there is no phase to go back to
+      r.frozenAtClose = freezingGates(r).flatMap((phase) => (frozenChanges(r, phase) ?? []).map((file) => ({ phase, file })));
       r.status = 'closed';
       r.closedAt = now();
       log(r, 'closed');
       save(r);
-      out({ ok: true, closed: idOf(r) });
+      out({ ok: true, closed: idOf(r), warnings: r.frozenAtClose.map((x) => frozenIssue(x.file, x.phase)) });
     }
     case 'audit': {
       const r = load(recordId());
@@ -658,6 +666,7 @@ export async function run(argv, { workflow }) {
         if (!g.by) issues.push(t('audit.noApprover', { phase: g.phase }));
         if (phaseDef(r, g.phase)?.freezesCode && (r.phase === null || order.indexOf(r.phase) > order.indexOf(g.phase))) issues.push(...frozenViolations(r, g.phase));
       }
+      issues.push(...(r.frozenAtClose ?? []).map((x) => frozenIssue(x.file, x.phase)));
       const outside = r.history.filter((h) => h.event === 'phase-entered').map((h) => h.phase).filter((p) => !list.includes(p));
       if (outside.length) issues.push(t('audit.outOfLane', { phases: [...new Set(outside)].join(', ') }));
       const expired = r.exceptions.filter((e) => e.until && e.until < now().slice(0, 10)).map((e) => e.rule);

@@ -515,6 +515,20 @@ test('audit: clean after closing', (t) => {
   assert.deepEqual(a.issues, []);
 });
 
+test('closed: changed before closing', (t) => {
+  const repo = makeRepo(t);
+  const change = walk(repo, 'full', null);
+  archive(repo, change);
+  repo.write('src/app.js', 'export const app = 2;\n');
+  const message = 'src/app.js changed after gate approve-merge was approved';
+  assert.deepEqual(ok(repo.gov('close')).warnings, [message]);
+  assert.equal(repo.record('DEMO-1').status, 'closed');
+  repo.write('src/app.js', 'export const app = 1;\n');
+  assert.deepEqual(refusal(repo.gov('audit')).issues, [message]);
+  repo.run('git', ['switch', '-q', '-c', 'DEMO-2/other']);
+  assert.deepEqual(refusal(repo.gov('audit', '--ticket', 'DEMO-1')).issues, [message]);
+});
+
 test('audit: problems found', (t) => {
   const repo = makeRepo(t);
   const change = walk(repo, 'full', 'build');

@@ -33,7 +33,7 @@ from then on, whatever branch is checked out.
 - **WHEN** a frozen file changes after the last phase and the change is then closed
 - **THEN** `close` closes it and names the file, and `audit` fails and names it even after the file is restored
 
-Tested by: No test yet
+Tested by: test/engine/govern.test.js "closed: changed before closing"
 
 ### Requirement: Later work doesn't fail a closed change
 After closing, `audit` SHALL report a further change to a frozen file only when the change's own branch is checked out,

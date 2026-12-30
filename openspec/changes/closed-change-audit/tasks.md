@@ -2,7 +2,7 @@
 
 ## 1. State at closing
 
-- [ ] 1.1 Record and list in `close` the frozen files changed since the approval, report them in `audit`, and update "Tested by" of "Close records the frozen files". Verify with the new test "closed: changed before closing" in `test/engine/govern.test.js`, which fails without the change
+- [x] 1.1 Record and list in `close` the frozen files changed since the approval, report them in `audit`, and update "Tested by" of "Close records the frozen files". Verify with the new test "closed: changed before closing" in `test/engine/govern.test.js`, which fails without the change
 
 ## 2. Later work
 
