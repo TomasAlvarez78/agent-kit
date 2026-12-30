@@ -11,6 +11,7 @@
 ## 3. Found by the audit
 
 - [x] 3.1 Report a frozen file moved to an allowed path, uncommitted, on a protected branch. Verify with the new test "closed: uncommitted rename on the base branch", which fails without the change
+- [x] 3.2 Record in `close` the evidence that `evidenceIf` asked for, use it in `audit`, and extend the note for older records. Verify with the new tests "closed: another change's dependencies", "closed: later profile" and "closed: its own dependencies, after a merge", and the extended "closed: older record", which fail without the change
 
 ## Workflow follow-up
 

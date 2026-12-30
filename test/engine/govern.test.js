@@ -586,13 +586,56 @@ test('closed: uncommitted rename on the base branch', (t) => {
   assert.deepEqual(refusal(audit()).issues, APP_CHANGED);
 });
 
+const DEPS = '{\n  "name": "demo-app",\n  "version": "1.0.0",\n  "dependencies": { "left": "1.0.0" }\n}\n';
+
+test("closed: another change's dependencies", (t) => {
+  const { audit, commit, run, write } = closed(t, { merge: true });
+  run('git', ['switch', '-q', '-c', 'DEMO-2/other']);
+  write('package.json', DEPS);
+  assert.deepEqual(ok(audit()).issues, []);
+  commit('feat: add a dependency');
+  assert.deepEqual(ok(audit()).issues, []);
+});
+
+test('closed: later profile', (t) => {
+  const repo = makeRepo(t);
+  const profile = (required) => repo.write('.demo/profile.json', JSON.stringify({ git: { baseBranch: 'develop' }, tests: { required } }));
+  profile(false);
+  const change = walk(repo, 'full', null);
+  archive(repo, change);
+  rmSync(join(repo.dir, `.demo/runs/${change}/tester.json`));
+  assert.deepEqual(ok(repo.gov('close')).warnings, []);
+  repo.run('git', ['switch', '-q', '-c', 'DEMO-2/other']);
+  profile(true);
+  assert.deepEqual(ok(repo.gov('audit', '--ticket', 'DEMO-1')).issues, []);
+});
+
+test('closed: its own dependencies, after a merge', (t) => {
+  const repo = makeRepo(t);
+  walk(repo, 'full', 'code');
+  repo.write('package.json', DEPS);
+  repo.writeEv('demo-1-new-thing', 'dep-check');
+  const change = walk(repo, 'full', null);
+  archive(repo, change);
+  repo.run('git', ['add', '-A']);
+  repo.run('git', ['commit', '-q', '-m', 'feat: demo change']);
+  repo.run('git', ['switch', '-q', 'develop']);
+  assert.equal(repo.run('git', ['merge', '-q', '--no-ff', '-m', 'merge DEMO-1', 'DEMO-1/new-thing']).status, 0);
+  // nothing differs from the base now, but the change did need that evidence
+  ok(repo.gov('close', '--ticket', 'DEMO-1'));
+  ok(repo.gov('audit', '--ticket', 'DEMO-1'));
+  rmSync(join(repo.dir, `.demo/runs/${change}/dep-check.json`));
+  assert.deepEqual(refusal(repo.gov('audit', '--ticket', 'DEMO-1')).issues, [`phase code: missing evidence dep-check.json in .demo/runs/${change}/`]);
+});
+
 test('closed: older record', (t) => {
-  const { dir, audit, edit, run, record } = closed(t, { merge: true });
-  const { frozenAtClose, ...older } = record('DEMO-1');
-  assert.deepEqual(frozenAtClose, []);
+  const { dir, audit, edit, run, write, record } = closed(t, { merge: true });
+  const { frozenAtClose, evidenceAtClose, ...older } = record('DEMO-1');
+  assert.deepEqual([frozenAtClose, evidenceAtClose], [[], { code: ['tester'] }]);
   writeFileSync(join(dir, '.demo/governance/DEMO-1.json'), JSON.stringify(older));
   run('git', ['switch', '-q', '-c', 'DEMO-2/other']);
   edit();
+  write('package.json', DEPS);
   const a = ok(audit());
   assert.deepEqual(a.issues, []);
   assert.match(a.note, /DEMO-1\/new-thing/);

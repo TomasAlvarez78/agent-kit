@@ -35,11 +35,30 @@ from then on, whatever branch is checked out.
 
 Tested by: test/engine/govern.test.js "closed: changed before closing"
 
+### Requirement: Close records the evidence needed
+`close` SHALL record the evidence that `evidenceIf` requires at that moment, and also the evidence it names that is
+there and passes, since after a merge no file differs from the base branch. From then on `audit` SHALL use that list,
+whatever files or profile there are later.
+
+#### Scenario: Another change's dependencies
+- **WHEN** another change edits a file watched by `evidenceIf.changed` that the closed one didn't touch
+- **THEN** `audit` of the closed change exits 0
+
+#### Scenario: Later profile
+- **WHEN** the profile asks for an `evidenceIf.profile` evidence only after the change was closed without it
+- **THEN** `audit` of the closed change exits 0
+
+#### Scenario: Closed after a merge
+- **WHEN** a change that needed that evidence is closed after its merge, and the evidence is then deleted
+- **THEN** `audit` fails and names the evidence
+
+Tested by: test/engine/govern.test.js "closed: another change's dependencies", "closed: later profile", "closed: its own dependencies, after a merge"
+
 ### Requirement: Later work doesn't fail a closed change
 After closing, `audit` SHALL report a further change to a frozen file only when the change's own branch is checked out,
 or when the edit is uncommitted on a protected branch or the base branch. When nothing was recorded at closing, and
-the branch checked out is another one, it SHALL add a note that the frozen files weren't checked, and SHALL NOT fail
-for that.
+the branch checked out is another one, it SHALL NOT ask for `evidenceIf.changed` evidence, and SHALL add a note that
+the check isn't complete, without failing for that.
 
 #### Scenario: Later commit on the base branch
 - **WHEN** a closed change is merged, and a later commit on the base branch changes a frozen file

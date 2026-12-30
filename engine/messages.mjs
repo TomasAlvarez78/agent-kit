@@ -149,8 +149,8 @@ export const TEXTS = {
     en: 'phases outside the lane in the history: {phases} (was a lane change recorded?)',
   },
   'audit.notChecked': {
-    es: 'no se revisaron los archivos congelados: se cerró antes de que `close` los registrara. Para revisarlos, correr audit en la rama {branch}',
-    en: "the frozen files weren't checked: this was closed before `close` recorded them. To check them, run audit on branch {branch}",
+    es: 'la revisión no es completa (archivos congelados y evidencias que dependen de los archivos cambiados): se cerró antes de que `close` registrara esos datos. Para revisarlo todo, correr audit en la rama {branch}',
+    en: 'this check is not complete (frozen files, and evidence that depends on changed files): the change was closed before `close` recorded that. To check everything, run audit on branch {branch}',
   },
   'audit.expired': { es: 'excepciones vencidas: {rules}', en: 'expired exceptions: {rules}' },
 

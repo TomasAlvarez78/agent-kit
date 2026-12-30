@@ -32,7 +32,10 @@ would reach the base branch without a review. The record already has the change'
     an edit isn't another change's work, while a commit normally is.
   - Any other branch: only what `close` recorded.
   - Alternative: never look at the working tree after closing. Simpler, but an edit before the merge would go unnoticed.
-- **Records without the field get a note** when the branch says nothing about them. Failing would keep the false alarms,
+- **`close` also keeps the evidence that `evidenceIf` asked for.** Asking again later reads another change's files or a
+  newer profile. After a merge nothing differs from the base branch, so evidence that is there and passes is kept too.
+  - Alternative: record it when each phase completes. It would miss evidence that a later gate asked for.
+- **Records without the fields get a note** when the branch says nothing about them. Failing would keep the false alarms,
   and staying silent would claim a check that wasn't made. Their own branch still checks them.
 
 ## Risks / Trade-offs
