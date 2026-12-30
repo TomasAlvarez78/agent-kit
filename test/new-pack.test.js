@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadWorkflow } from '../lib/workflow.mjs';
 
@@ -315,4 +315,50 @@ test('copy: kit not found', () => {
   assert.equal(r.status, 0, r.out);
   assert.deepEqual([r.passed, r.failed, r.skipped], [3, 0, 1], r.out);
   assert.ok(r.out.includes(nowhere), r.out);
+});
+
+const LICENSE = 'agent-kit-LICENSE.txt';
+
+test('license: new pack', () => {
+  const dir = demoPack();
+  assert.equal(read(skillOf(dir), LICENSE), committed(KIT, 'LICENSE'));
+  assert.deepEqual(filesOf(dir).filter((f) => /licen[sc]e/i.test(basename(f))), [join(skillOf(dir), LICENSE)]);
+});
+
+test('license: updated with the engine', () => {
+  const kit = cloneKit();
+  ok(newPack(['demo'], { kit }));
+  const dir = join(kit, '..', 'demo-agents');
+  appendFileSync(join(kit, 'LICENSE'), 'One more line\n');
+  // like the engine, it comes from the commit and not from the folder
+  assert.match(ok(node([join('scripts', 'sync-engine.mjs')], dir)).stderr, /uncommitted changes/);
+  assert.ok(!read(skillOf(dir), LICENSE).includes('One more line'));
+  git(kit, 'commit', '-q', '-am', 'docs: change the license');
+  ok(node([join('scripts', 'sync-engine.mjs')], dir));
+  assert.equal(read(skillOf(dir), LICENSE), committed(kit, 'LICENSE'));
+  assert.match(read(skillOf(dir), LICENSE), /One more line/);
+});
+
+test('license: missing or changed', () => {
+  for (const edit of [(file) => rmSync(file), (file) => appendFileSync(file, 'mine\n')]) {
+    const dir = packCopy();
+    edit(join(skillOf(dir), LICENSE));
+    const r = packTests(dir, { file: 'test/engine-copy.test.js' });
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /agent-kit-LICENSE\.txt (is missing|was changed by hand)/);
+  }
+});
+
+test('license: kit without one', () => {
+  const kit = cloneKit();
+  ok(newPack(['demo'], { kit }));
+  const dir = join(kit, '..', 'demo-agents');
+  const files = () => Object.fromEntries(filesOf(dir).map((f) => [f, readFileSync(f, 'utf8')]));
+  const before = files();
+  git(kit, 'rm', '-q', 'LICENSE');
+  git(kit, 'commit', '-q', '-m', 'docs: no license');
+  const r = node([join('scripts', 'sync-engine.mjs')], dir);
+  assert.equal(r.status, 2, r.stdout);
+  assert.match(r.stderr, /LICENSE/);
+  assert.deepEqual(files(), before);
 });

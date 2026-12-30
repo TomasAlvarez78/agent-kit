@@ -140,7 +140,7 @@ npm test
 Copyright 2026 Tomas Alvarez. agent-kit is under the [Apache License 2.0](LICENSE): anyone can use, change and share it,
 also in commercial work, keeping the license and the notices, and saying which files they changed.
 
-- **Packs:** a pack's copy of `engine/` and `lib/` stays under this license, and each file says so. If you share the
-  pack, include a copy of `LICENSE`. The flow, agents and skills you write are yours, under the license you choose.
-- **Third parties:** the OpenSpec skills in `.agents/skills/` are by Fission AI, under the
+- **Packs:** a pack's copy of the engine, and the files that come from `template/`, stay under this license. Each new pack
+  has it in `agent-kit-LICENSE.txt`, inside `.claude/`. What you write is yours, under the license you choose.
+- **Third parties:** the OpenSpec skills in `.agents/skills/openspec*` are by Fission AI, under the
   [MIT license](licenses/openspec-MIT.txt).
