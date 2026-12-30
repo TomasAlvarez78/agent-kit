@@ -2,7 +2,7 @@
 
 ## 1. Task marks
 
-- [ ] 1.1 Leave the marks of the change's own `tasks.md` out of the stamp, in `engine/stamp.mjs` with a helper in `lib/tasks.mjs`, and update "Tested by" in the engine delta. Verify with the new tests in `test/engine/evidence.test.js`: "task marks: ticked and unticked", which fails without the fix, and "task marks: plan changed" and "task marks: another file", which guard against ignoring too much
+- [x] 1.1 Leave the marks of the change's own `tasks.md` out of the stamp, in `engine/stamp.mjs` with a helper in `lib/tasks.mjs`, and update "Tested by" in the engine delta. Verify with the new tests in `test/engine/evidence.test.js`: "task marks: ticked and unticked", which fails without the fix, and "task marks: plan changed" and "task marks: another file", which guard against ignoring too much
 
 ## Workflow follow-up
 

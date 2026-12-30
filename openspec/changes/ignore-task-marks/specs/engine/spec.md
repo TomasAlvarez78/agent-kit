@@ -19,4 +19,4 @@ marks SHALL count as content.
 - **WHEN** a task is ticked in the `tasks.md` of another change that is in the agent's scope
 - **THEN** `evidence verify` reports the evidence as stale, and names that file
 
-Tested by: No test yet
+Tested by: test/engine/evidence.test.js "task marks: ticked and unticked", "task marks: plan changed", "task marks: another file"
