@@ -10,9 +10,13 @@ describes its own flow in a `workflow.json` file.
 
 ![The cycle that repeats for every phase: the engine says what comes next, an agent works or a person decides, and the engine moves the change on or back](docs/img/how-it-works.svg)
 
-A pack says which agents do the work. In this example, a made-up pack called `acme` has five:
+A pack sets the phases, the lanes and the agents. This is the flow of a made-up pack called `acme`, from start to close:
 
-![Example roles: a person, the orchestrator, the engine, and the agents acme-planner, acme-developer, acme-tester, acme-reviewer and acme-releaser](docs/img/example-roles.svg)
+![Example flow of ten steps in three stages: understand and agree, build and check, and release and close, with a person deciding at steps 3, 8 and 10](docs/img/example-flow.svg)
+
+And this is who does what in it:
+
+![Example roles: a person, the orchestrator, the engine, and the agents acme-planner, acme-developer, acme-tester, acme-quality, acme-reviewer and acme-releaser](docs/img/example-roles.svg)
 
 Each picture is drawn from the `.json` file next to it, with
 [svg-flow-studio](https://github.com/TomasAlvarez78/svg-flow-studio).

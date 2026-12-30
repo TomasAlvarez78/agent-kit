@@ -1,0 +1,245 @@
+{
+  "template": "flow",
+  "title": "A change from start to close: an example flow",
+  "subtitle": "What agents do, what a script checks, and when a person decides. The phases here are made up: each pack sets its own.",
+  "tagline": "One change, one branch, and a record of who approved what.",
+  "legend": [
+    {
+      "kind": "ai",
+      "label": "Agent"
+    },
+    {
+      "kind": "control",
+      "label": "Script"
+    },
+    {
+      "kind": "human",
+      "label": "Person"
+    },
+    {
+      "kind": "done",
+      "label": "Close"
+    }
+  ],
+  "actorsTitle": "Who does what",
+  "actors": [
+    {
+      "title": "You",
+      "role": "Decide",
+      "kind": "human",
+      "description": "Say what is needed, and approve or reject at each gate, by name."
+    },
+    {
+      "title": "Orchestrator",
+      "role": "Coordinates",
+      "kind": "orch",
+      "description": "Hands each phase to its agent and sums up the work. It writes no code."
+    },
+    {
+      "title": "Engine",
+      "role": "Controls",
+      "kind": "control",
+      "description": "A script, not an AI. Nothing moves on without its evidence."
+    },
+    {
+      "title": "Agents",
+      "role": "Do one job each",
+      "kind": "ai",
+      "description": "Each one plans, builds, tests, checks, reviews or releases. They are listed in the example of roles."
+    }
+  ],
+  "stages": [
+    {
+      "title": "Stage 1 · Understand and agree, without touching the code",
+      "kind": "ai",
+      "steps": [
+        {
+          "num": 1,
+          "title": "Need and scope",
+          "kind": "ai",
+          "items": [
+            "acme-planner writes down what is needed.",
+            "It says what is in, and what is left out.",
+            "A person confirms the lane."
+          ]
+        },
+        {
+          "num": 2,
+          "title": "Diagnosis, read only",
+          "kind": "ai",
+          "items": [
+            "acme-planner studies how it works today.",
+            "It finds the risks, and gives 1 to 3 options.",
+            "It lists the tasks, and how to check each one."
+          ]
+        },
+        {
+          "num": 3,
+          "title": "Approve the plan",
+          "kind": "human",
+          "tag": "A person decides",
+          "items": [
+            "Is this what we want to build?",
+            "If others are affected, their OK is recorded.",
+            "If it is rejected, it goes back to step 2."
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Stage 2 · Build, test and check",
+      "kind": "ai",
+      "steps": [
+        {
+          "num": 4,
+          "title": "Build",
+          "kind": "ai",
+          "description": "acme-developer does the approved tasks, and acme-tester writes a test for each scenario.",
+          "footnote": "Nothing out of scope."
+        },
+        {
+          "num": 5,
+          "title": "Rules and security",
+          "kind": "ai",
+          "description": "acme-quality checks the team's rules, exposed secrets and unsafe libraries.",
+          "footnote": "A serious problem stops it."
+        },
+        {
+          "num": 6,
+          "title": "Full build and tests",
+          "kind": "ai",
+          "description": "acme-developer builds the whole project and runs every test, with a limit of tries.",
+          "footnote": "No endless loops."
+        },
+        {
+          "num": 7,
+          "title": "Independent review",
+          "kind": "ai",
+          "description": "acme-reviewer compares what was asked with the result, and gives its verdict.",
+          "footnote": "It only reads."
+        },
+        {
+          "num": 8,
+          "title": "Approve the change",
+          "kind": "human",
+          "tag": "A person decides",
+          "description": "You see the summary and the evidence.",
+          "callout": "THE CODE IS FROZEN",
+          "footnote": "Then only docs and version change."
+        }
+      ],
+      "returnLoop": {
+        "fromIndices": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "toIndex": 0,
+        "label": "If 5, 6, 7 or 8 fails or is rejected → back to step 4"
+      }
+    },
+    {
+      "title": "Stage 3 · Release, try it and close",
+      "kind": "done",
+      "steps": [
+        {
+          "num": 9,
+          "title": "Docs and version",
+          "kind": "ai",
+          "items": [
+            "acme-releaser updates the docs.",
+            "It sets the version and a local tag.",
+            "It never pushes: a person does."
+          ]
+        },
+        {
+          "num": 10,
+          "title": "Accept the result",
+          "kind": "human",
+          "tag": "A person decides",
+          "items": [
+            "It is tried in a test environment.",
+            "Does it do what was asked?"
+          ],
+          "footnote": "If it doesn't → back to step 2.",
+          "footnoteKind": "danger"
+        },
+        {
+          "num": "✓",
+          "title": "Close",
+          "kind": "done",
+          "items": [
+            "acme-planner archives the plan.",
+            "The engine closes the record, and audits it."
+          ]
+        },
+        {
+          "num": 11,
+          "title": "Production",
+          "kind": "outside",
+          "description": "Outside the flow: it follows the company's usual process."
+        }
+      ]
+    }
+  ],
+  "bottomCards": {
+    "title": "5 lanes, by the impact of the change",
+    "subtitle": "A change can move to a bigger lane on the way. Moving to a smaller one has to be asked for explicitly.",
+    "items": [
+      {
+        "title": "1. Audit",
+        "description": "Only study it.",
+        "meta": "No code changes",
+        "note": "Steps 1 · 2 · 5 · 7",
+        "kind": "control"
+      },
+      {
+        "title": "2. Settings",
+        "description": "No new logic.",
+        "meta": "2 approvals",
+        "note": "Skips steps 2 and 3",
+        "kind": "control"
+      },
+      {
+        "title": "3. Fix",
+        "description": "Something that doesn't work.",
+        "meta": "3 approvals",
+        "note": "Short diagnosis",
+        "kind": "human"
+      },
+      {
+        "title": "4. Feature",
+        "description": "New, and breaks nothing.",
+        "meta": "3 approvals",
+        "note": "Every step",
+        "kind": "ai"
+      },
+      {
+        "title": "5. Breaking",
+        "description": "Changes what others rely on.",
+        "meta": "+ OK of consumers",
+        "note": "Every step",
+        "kind": "danger"
+      }
+    ]
+  },
+  "highlights": {
+    "title": "What you can count on",
+    "items": [
+      {
+        "title": "Only a person approves",
+        "description": "An agent can't, and the engine refuses it."
+      },
+      {
+        "title": "Evidence goes out of date",
+        "description": "If the work changes later, it is checked again."
+      },
+      {
+        "title": "You can see where it is",
+        "description": "A board shows the phase and how long it takes."
+      }
+    ]
+  },
+  "footer": "agent-kit"
+}
