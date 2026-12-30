@@ -337,9 +337,21 @@ export async function run(argv, { workflow }) {
     return files;
   }
   const frozenIssue = (file, phase) => t('freeze.changed', { file, phase });
-  const frozenViolations = (r, phase) => frozenChanges(r, phase)?.map((f) => frozenIssue(f, phase)) ?? [t('freeze.noApproval', { phase })];
+  const frozenViolations = (r, phase, counts = () => true) =>
+    frozenChanges(r, phase)?.filter(counts).map((f) => frozenIssue(f, phase)) ?? [t('freeze.noApproval', { phase })];
   /** The freezing gates that a person approved. */
   const freezingGates = (r) => [...new Set(r.gates.filter((g) => g.decision === 'approved' && phaseDef(r, g.phase)?.freezesCode).map((g) => g.phase))];
+  /**
+   * Which of those changes can still be the closed change's own. On its branch, all of them. On a protected branch or
+   * the base branch, uncommitted edits: nobody works there, while commits are later work. On any other branch, none.
+   */
+  function afterClose(r) {
+    const b = branch();
+    if (b === r.branch) return () => true;
+    if (b !== wf.baseBranch && !wf.protectedBranches.includes(b)) return () => false;
+    const uncommitted = [git('diff', '--name-only', 'HEAD'), git('ls-files', '--others', '--exclude-standard')].flatMap((x) => (x || '').split('\n'));
+    return (f) => uncommitted.includes(f);
+  }
   function onlyVersionChanged(f, gate) {
     const before = gate.contents?.[f];
     if (before == null || !existsSync(join(PROJECT, f))) return false;
@@ -662,18 +674,21 @@ export async function run(argv, { workflow }) {
           }
         }
       }
-      for (const g of r.gates.filter((x) => x.decision === 'approved')) {
-        if (!g.by) issues.push(t('audit.noApprover', { phase: g.phase }));
-        if (phaseDef(r, g.phase)?.freezesCode && (r.phase === null || order.indexOf(r.phase) > order.indexOf(g.phase))) issues.push(...frozenViolations(r, g.phase));
-      }
+      for (const g of r.gates.filter((x) => x.decision === 'approved')) if (!g.by) issues.push(t('audit.noApprover', { phase: g.phase }));
+      const frozen = freezingGates(r).filter((p) => r.phase === null || order.indexOf(r.phase) > order.indexOf(p));
+      const closed = r.status === 'closed';
+      const counts = closed ? afterClose(r) : () => true;
+      for (const p of frozen) issues.push(...frozenViolations(r, p, counts));
       issues.push(...(r.frozenAtClose ?? []).map((x) => frozenIssue(x.file, x.phase)));
+      // closed before `close` recorded the frozen files, and this branch can't tell
+      const note = closed && frozen.length && !r.frozenAtClose && branch() !== r.branch ? { note: t('audit.notChecked', { branch: r.branch }) } : {};
       const outside = r.history.filter((h) => h.event === 'phase-entered').map((h) => h.phase).filter((p) => !list.includes(p));
       if (outside.length) issues.push(t('audit.outOfLane', { phases: [...new Set(outside)].join(', ') }));
       const expired = r.exceptions.filter((e) => e.until && e.until < now().slice(0, 10)).map((e) => e.rule);
       if (expired.length) issues.push(t('audit.expired', { rules: expired.join(', ') }));
-      // a freezing gate approved twice (after a reject) reports each frozen file once
+      // a file changed both before and after closing is reported once
       const unique = [...new Set(issues)];
-      out({ ok: unique.length === 0, [ID]: idOf(r), lane: r.lane, status: r.status, issues: unique }, unique.length ? 1 : 0);
+      out({ ok: unique.length === 0, [ID]: idOf(r), lane: r.lane, status: r.status, issues: unique, ...note }, unique.length ? 1 : 0);
     }
     default:
       usage(t('usage'));

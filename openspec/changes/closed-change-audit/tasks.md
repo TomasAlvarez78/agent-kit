@@ -6,7 +6,7 @@
 
 ## 2. Later work
 
-- [ ] 2.1 Limit what `audit` checks after closing by the branch checked out, with the note for older records in `engine/messages.mjs` in both languages. Move the edit in the existing test "freeze: after a merge" before closing, and update "Tested by" of "Later work doesn't fail a closed change". Verify with the new tests "closed: later commit on the base branch", "closed: another change's branch" and "closed: older record", which fail without the change, and "closed: its own branch" and "closed: uncommitted edit on the base branch", which guard what must still be found
+- [x] 2.1 Limit what `audit` checks after closing by the branch checked out, with the note for older records in `engine/messages.mjs` in both languages. Move the edit in the existing test "freeze: after a merge" before closing, and update "Tested by" of "Later work doesn't fail a closed change". Verify with the new tests "closed: later commit on the base branch", "closed: another change's branch" and "closed: older record", which fail without the change, and "closed: its own branch" and "closed: uncommitted edit on the base branch", which guard what must still be found
 
 ## Workflow follow-up
 
