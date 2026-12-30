@@ -60,6 +60,5 @@ user has agreed to that case.
 
 ## Commits
 
-[Conventional Commits](https://www.conventionalcommits.org) in English, one for each finished piece of work. The
-repository is local only: push and merge only when the user asks. Files named `*.local.*` and the state folders under
-`.agents/` are ignored by git.
+[Conventional Commits](https://www.conventionalcommits.org) in English, one for each finished piece of work. Push
+and merge only when the user asks. Files named `*.local.*` and the state folders under `.agents/` are ignored by git.

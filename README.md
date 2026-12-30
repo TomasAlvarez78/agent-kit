@@ -6,6 +6,21 @@ describes its own flow in a `workflow.json` file.
 
 `AGENTS.md` has the rules for working on the kit, and the fixed rules that every flow keeps.
 
+## How it works
+
+![The cycle that repeats for every phase: the engine says what comes next, an agent works or a person decides, and the engine moves the change on or back](docs/img/how-it-works.svg)
+
+A pack sets the phases, the lanes and the agents. This is the flow of a made-up pack called `acme`, from start to close:
+
+![Example flow of ten steps in three stages: understand and agree, build and check, and release and close, with a person deciding at steps 3, 8 and 10](docs/img/example-flow.svg)
+
+And this is who does what in it:
+
+![Example roles: a person, the orchestrator, the engine, and the agents acme-planner, acme-developer, acme-tester, acme-quality, acme-reviewer and acme-releaser](docs/img/example-roles.svg)
+
+Each picture is drawn from the `.json` file next to it, with
+[svg-flow-studio](https://github.com/TomasAlvarez78/svg-flow-studio).
+
 ## The workflow file
 
 A pack's `workflow.json` names the important choices of its flow, and lists its phases:
@@ -122,7 +137,7 @@ its two agents, the skill that runs the flow, and tests that take a change throu
 
 A pack is installed into other repositories, so it can't depend on the kit's folder: it keeps a copy of `engine/` and
 `lib/`. Each copied file names the kit's commit in its first line, and a test of the pack fails when the copy differs
-from what that commit had. The rest of the pack belongs to its author, and later changes to the template don't reach it.
+from what that commit had. The rest of the pack is its author's to change, and later changes to the template don't reach it.
 
 `template/` is what `new-pack` copies. The pack's name is written `__pack__` there, and a leading dot `dot-`, so that
 nothing in it acts on the kit itself.
@@ -138,7 +153,7 @@ npm test
 ## License
 
 Copyright 2026 Tomas Alvarez. agent-kit is under the [Apache License 2.0](LICENSE): anyone can use, change and share it,
-also in commercial work, keeping the license and the notices, and saying which files they changed.
+also in commercial work, keeping the license and the notices, and marking the files they changed.
 
 - **Packs:** a pack's copy of the engine, and the files that come from `template/`, stay under this license. Each new pack
   has it in `agent-kit-LICENSE.txt`, inside `.claude/`. What you write is yours, under the license you choose.

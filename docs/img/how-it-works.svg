@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1114" viewBox="0 0 1360 1114" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <defs>
+    <linearGradient id="hdr" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e3a5f"/>
+    </linearGradient>
+    <filter id="shadow" x="-4%" y="-6%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#64748b"/>
+    </marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#dc2626"/>
+    </marker>
+  </defs>
+  <rect width="1360" height="1114" fill="#f8fafc"/>
+<rect width="1360" height="126" fill="url(#hdr)"/>
+<text x="40" y="52" font-size="27" font-weight="700" fill="#ffffff" text-anchor="start">How agent-kit runs a change</text>
+<text x="40" y="82" font-size="14.5" font-weight="400" fill="#cbd5e1" text-anchor="start">The same cycle repeats for every phase: the engine says what comes next, agents work, and a</text>
+<text x="40" y="102" font-size="14.5" font-weight="400" fill="#cbd5e1" text-anchor="start">person decides at each gate.</text>
+<rect x="825" y="36" width="110" height="32" rx="16" fill="#92400e" stroke="#fbbf24" stroke-width="1"/>
+<circle cx="841" cy="52" r="5" fill="#fde68a"/>
+<text x="853" y="57" font-size="12.5" font-weight="600" fill="#ffffff" text-anchor="start">Person</text>
+<rect x="945" y="36" width="135" height="32" rx="16" fill="#115e59" stroke="#2dd4bf" stroke-width="1"/>
+<circle cx="961" cy="52" r="5" fill="#99f6e4"/>
+<text x="973" y="57" font-size="12.5" font-weight="600" fill="#ffffff" text-anchor="start">Orchestrator</text>
+<rect x="1090" y="36" width="110" height="32" rx="16" fill="#1e40af" stroke="#60a5fa" stroke-width="1"/>
+<circle cx="1106" cy="52" r="5" fill="#93c5fd"/>
+<text x="1118" y="57" font-size="12.5" font-weight="600" fill="#ffffff" text-anchor="start">Agent</text>
+<rect x="1210" y="36" width="110" height="32" rx="16" fill="#334155" stroke="#94a3b8" stroke-width="1"/>
+<circle cx="1226" cy="52" r="5" fill="#cbd5e1"/>
+<text x="1238" y="57" font-size="12.5" font-weight="600" fill="#ffffff" text-anchor="start">Engine</text>
+<text x="1320" y="96" font-size="12" font-weight="400" fill="#94a3b8" text-anchor="end">A script decides whether a change moves on. No AI model does.</text>
+<g filter="url(#shadow)">
+<rect x="90" y="154" width="340" height="68" rx="12" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
+<text x="260" y="183.5" font-size="14.5" font-weight="700" fill="#78350f" text-anchor="middle">A change is needed</text>
+<text x="260" y="202.5" font-size="12.5" font-weight="400" fill="#334155" text-anchor="middle">someone describes it</text>
+</g>
+<g filter="url(#shadow)">
+<rect x="510" y="154" width="340" height="68" rx="12" fill="#f0fdfa" stroke="#14b8a6" stroke-width="2"/>
+<text x="680" y="183.5" font-size="14.5" font-weight="700" fill="#134e4a" text-anchor="middle">Choose its lane</text>
+<text x="680" y="202.5" font-size="12.5" font-weight="400" fill="#334155" text-anchor="middle">which phases it goes through</text>
+</g>
+<path d="M 430 188 H 504" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#arr)"/>
+<g filter="url(#shadow)">
+<rect x="930" y="154" width="340" height="68" rx="12" fill="#f0fdfa" stroke="#14b8a6" stroke-width="2"/>
+<text x="1100" y="183.5" font-size="14.5" font-weight="700" fill="#134e4a" text-anchor="middle">Start on its own branch</text>
+<text x="1100" y="202.5" font-size="12.5" font-weight="400" fill="#334155" text-anchor="middle">never on a protected one</text>
+</g>
+<path d="M 850 188 H 924" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M 1100 222 V 246 H 680 V 264" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#arr)"/>
+<g filter="url(#shadow)">
+<rect x="515" y="270" width="330" height="66" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+<text x="680" y="298.5" font-size="14.5" font-weight="700" fill="#1e293b" text-anchor="middle">What comes next?</text>
+<text x="680" y="317.5" font-size="12.5" font-weight="400" fill="#334155" text-anchor="middle">the engine reads workflow.json</text>
+</g>
+<path d="M 680 336 V 364" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#arr)"/>
+<g filter="url(#shadow)">
+<polygon points="680,370 845,424 680,478 515,424" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+<text x="680" y="429" font-size="13.5" font-weight="700" fill="#1e293b" text-anchor="middle">Is it a gate?</text>
+</g>
+<path d="M 515 424 H 240 V 502" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#arr)"/>
+<text x="377.5" y="414" font-size="13" font-weight="700" fill="#d97706" text-anchor="middle">Yes</text>
+<path d="M 845 424 H 1120 V 502" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#arr)"/>
+<text x="982.5" y="414" font-size="13" font-weight="700" fill="#2563eb" text-anchor="middle">No</text>
+<g filter="url(#shadow)">
+<rect x="95" y="508" width="290" height="70" rx="12" fill="#f0fdfa" stroke="#14b8a6" stroke-width="2"/>
+<text x="240" y="538.5" font-size="14.5" font-weight="700" fill="#134e4a" text-anchor="middle">Show the summary</text>
+<text x="240" y="557.5" font-size="12.5" font-weight="400" fill="#334155" text-anchor="middle">what changed, and what failed</text>
+</g>
+<path d="M 240 578 V 602" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#arr)"/>
+<g filter="url(#shadow)">
+<polygon points="240,608 365,656 240,704 115,656" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
+<text x="240" y="661" font-size="13.5" font-weight="700" fill="#78350f" text-anchor="middle">Does a person approve?</text>
+</g>
+<path d="M 365 656 H 470 V 802 H 512" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#arr)"/>
+<text x="398" y="646" font-size="13" font-weight="700" fill="#d97706" text-anchor="middle">Yes</text>
+<path d="M 240 704 V 728" fill="none" stroke="#dc2626" stroke-width="2" marker-end="url(#arr-red)"/>
+<text x="262" y="724" font-size="13" font-weight="700" fill="#b91c1c" text-anchor="start">No</text>
+<g filter="url(#shadow)">
+<rect x="95" y="734" width="290" height="66" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+<text x="240" y="762.5" font-size="14.5" font-weight="700" fill="#1e293b" text-anchor="middle">Go back</text>
+<text x="240" y="781.5" font-size="12.5" font-weight="400" fill="#334155" text-anchor="middle">to the phase to redo</text>
+</g>
+<path d="M 95 767 H 46 V 303 H 509" fill="none" stroke="#dc2626" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr-red)"/>
+<g filter="url(#shadow)">
+<rect x="975" y="508" width="290" height="70" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-width="2"/>
+<text x="1120" y="538.5" font-size="14.5" font-weight="700" fill="#0f172a" text-anchor="middle">Do the work</text>
+<text x="1120" y="557.5" font-size="12.5" font-weight="400" fill="#334155" text-anchor="middle">an agent, or a check command</text>
+</g>
+<path d="M 1120 578 V 602" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#arr)"/>
+<g filter="url(#shadow)">
+<polygon points="1120,608 1250,656 1120,704 990,656" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+<text x="1120" y="652" font-size="13.5" font-weight="700" fill="#1e293b" text-anchor="middle">Evidence up to date and</text>
+<text x="1120" y="670" font-size="13.5" font-weight="700" fill="#1e293b" text-anchor="middle">passing?</text>
+</g>
+<path d="M 990 656 H 890 V 802 H 848" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#arr)"/>
+<text x="956" y="646" font-size="13" font-weight="700" fill="#2563eb" text-anchor="middle">Yes</text>
+<path d="M 1120 704 V 728" fill="none" stroke="#dc2626" stroke-width="2" marker-end="url(#arr-red)"/>
+<text x="1142" y="724" font-size="13" font-weight="700" fill="#b91c1c" text-anchor="start">No</text>
+<g filter="url(#shadow)">
+<rect x="975" y="734" width="290" height="66" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-width="2"/>
+<text x="1120" y="762.5" font-size="14.5" font-weight="700" fill="#0f172a" text-anchor="middle">Fix and try again</text>
+<text x="1120" y="781.5" font-size="12.5" font-weight="400" fill="#334155" text-anchor="middle">and leave new evidence</text>
+</g>
+<path d="M 1265 767 H 1314 V 543 H 1271" fill="none" stroke="#dc2626" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr-red)"/>
+<text x="1120" y="820" font-size="12" font-weight="600" fill="#b91c1c" text-anchor="middle">After too many failures, a person is asked.</text>
+<g filter="url(#shadow)">
+<rect x="520" y="770" width="320" height="64" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+<text x="680" y="797.5" font-size="14.5" font-weight="700" fill="#1e293b" text-anchor="middle">Record it and move on</text>
+<text x="680" y="816.5" font-size="12.5" font-weight="400" fill="#334155" text-anchor="middle">the board shows where it is</text>
+</g>
+<path d="M 680 834 V 862" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#arr)"/>
+<g filter="url(#shadow)">
+<polygon points="680,866 810,914 680,962 550,914" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+<text x="680" y="919" font-size="13.5" font-weight="700" fill="#1e293b" text-anchor="middle">Any phases left?</text>
+</g>
+<path d="M 550 914 H 46 V 767" fill="none" stroke="#64748b" stroke-width="2"/>
+<text x="515" y="904" font-size="13" font-weight="700" fill="#64748b" text-anchor="middle">Yes</text>
+<path d="M 680 962 V 986" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#arr)"/>
+<text x="700" y="982" font-size="13" font-weight="700" fill="#059669" text-anchor="start">No</text>
+<g filter="url(#shadow)">
+<rect x="520" y="992" width="320" height="66" rx="12" fill="#ecfdf5" stroke="#10b981" stroke-width="2"/>
+<text x="680" y="1020.5" font-size="14.5" font-weight="700" fill="#064e3b" text-anchor="middle">Close the change</text>
+<text x="680" y="1039.5" font-size="12.5" font-weight="400" fill="#334155" text-anchor="middle">and audit its record</text>
+</g>
+<g filter="url(#shadow)">
+<rect x="930" y="904" width="390" height="154" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+<text x="950" y="932" font-size="12.5" font-weight="700" fill="#134e4a" text-anchor="start" letter-spacing="0.6">FIXED RULES OF EVERY FLOW</text>
+<circle cx="956" cy="954" r="3.2" fill="#0d9488"/>
+<text x="968" y="958" font-size="12.5" font-weight="400" fill="#334155" text-anchor="start">Only a person approves a gate, by name</text>
+<circle cx="956" cy="978" r="3.2" fill="#0d9488"/>
+<text x="968" y="982" font-size="12.5" font-weight="400" fill="#334155" text-anchor="start">No push, --force or reset --hard</text>
+<circle cx="956" cy="1002" r="3.2" fill="#0d9488"/>
+<text x="968" y="1006" font-size="12.5" font-weight="400" fill="#334155" text-anchor="start">No commits on protected branches</text>
+<circle cx="956" cy="1026" r="3.2" fill="#0d9488"/>
+<text x="968" y="1030" font-size="12.5" font-weight="400" fill="#334155" text-anchor="start">Evidence is never deleted</text>
+</g>
+<text x="40" y="1102" font-size="11.5" font-weight="400" fill="#94a3b8" text-anchor="start">agent-kit</text>
+</svg>
