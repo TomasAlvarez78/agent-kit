@@ -1,3 +1,6 @@
+// Copyright 2026 Tomas Alvarez
+// SPDX-License-Identifier: Apache-2.0
+//
 // What every command needs before it runs: the pack's flow (or the project's own), the project's profile with its
 // values filled in, the pack's hooks and the path variables.
 import { existsSync, readFileSync } from 'node:fs';

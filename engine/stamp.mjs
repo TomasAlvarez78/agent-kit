@@ -1,3 +1,6 @@
+// Copyright 2026 Tomas Alvarez
+// SPDX-License-Identifier: Apache-2.0
+//
 // Stamps of evidence, by agent scope. Evidence goes stale only when the CONTENT of the files in its agent's scope
 // changes (`evidenceScopes`): commits, files outside the scope, version bumps and ticked tasks don't make it stale.
 import { spawnSync } from 'node:child_process';
