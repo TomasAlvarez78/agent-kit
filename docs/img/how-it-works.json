@@ -1,0 +1,117 @@
+{
+  "template": "decision",
+  "title": "How agent-kit runs a change",
+  "subtitle": "The same cycle repeats for every phase: the engine says what comes next, agents work, and a person decides at each gate.",
+  "tagline": "A script decides whether a change moves on. No AI model does.",
+  "legend": [
+    {
+      "kind": "human",
+      "label": "Person"
+    },
+    {
+      "kind": "orch",
+      "label": "Orchestrator"
+    },
+    {
+      "kind": "ai",
+      "label": "Agent"
+    },
+    {
+      "kind": "control",
+      "label": "Engine"
+    }
+  ],
+  "start": [
+    {
+      "title": "A change is needed",
+      "description": "someone describes it",
+      "kind": "human"
+    },
+    {
+      "title": "Choose its lane",
+      "description": "which phases it goes through",
+      "kind": "orch"
+    },
+    {
+      "title": "Start on its own branch",
+      "description": "never on a protected one",
+      "kind": "orch"
+    }
+  ],
+  "cycleEntry": {
+    "title": "What comes next?",
+    "description": "the engine reads workflow.json",
+    "kind": "control"
+  },
+  "decision": {
+    "question": "Is it a gate?",
+    "kind": "control"
+  },
+  "leftBranch": {
+    "branchLabel": "Yes",
+    "kind": "human",
+    "action": {
+      "title": "Show the summary",
+      "description": "what changed, and what failed",
+      "kind": "orch"
+    },
+    "check": {
+      "question": "Does a person approve?",
+      "kind": "human"
+    },
+    "yesLabel": "Yes",
+    "noLabel": "No",
+    "onNo": {
+      "title": "Go back",
+      "description": "to the phase to redo",
+      "kind": "control"
+    }
+  },
+  "rightBranch": {
+    "branchLabel": "No",
+    "kind": "ai",
+    "action": {
+      "title": "Do the work",
+      "description": "an agent, or a check command",
+      "kind": "ai"
+    },
+    "check": {
+      "question": "Evidence up to date and passing?",
+      "kind": "control"
+    },
+    "yesLabel": "Yes",
+    "noLabel": "No",
+    "onNo": {
+      "title": "Fix and try again",
+      "description": "and leave new evidence",
+      "kind": "ai"
+    },
+    "limitNote": "After too many failures, a person is asked."
+  },
+  "advance": {
+    "title": "Record it and move on",
+    "description": "the board shows where it is",
+    "kind": "control"
+  },
+  "loopCheck": {
+    "question": "Any phases left?",
+    "yesLabel": "Yes",
+    "noLabel": "No",
+    "kind": "control"
+  },
+  "end": {
+    "title": "Close the change",
+    "description": "and audit its record",
+    "kind": "done"
+  },
+  "rules": {
+    "title": "Fixed rules of every flow",
+    "items": [
+      "Only a person approves a gate, by name",
+      "No push, --force or reset --hard",
+      "No commits on protected branches",
+      "Evidence is never deleted"
+    ]
+  },
+  "footer": "agent-kit"
+}

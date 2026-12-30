@@ -1,0 +1,64 @@
+{
+  "template": "roles",
+  "title": "Who does what: an example pack",
+  "subtitle": "The agents here are made up: each pack names its own. The person, the orchestrator and the engine are in every flow.",
+  "legend": [
+    { "kind": "human", "label": "Person" },
+    { "kind": "orch", "label": "Orchestrator" },
+    { "kind": "control", "label": "Engine" },
+    { "kind": "ai", "label": "Agent" }
+  ],
+  "tagline": "Nobody approves their own work.",
+  "columns": 4,
+  "cards": [
+    {
+      "title": "Alice",
+      "role": "Person",
+      "kind": "human",
+      "items": ["Says what is needed", "Approves or rejects at each gate, by name", "Pushes and merges"]
+    },
+    {
+      "title": "Orchestrator",
+      "role": "Coordinates",
+      "kind": "orch",
+      "items": ["Asks the engine what comes next", "Hands each phase to its agent", "Sums up the work at each gate", "Never does an agent's work"]
+    },
+    {
+      "title": "govern.mjs",
+      "role": "Engine, not an AI",
+      "kind": "control",
+      "items": ["Says which phase comes next", "Checks the evidence of each phase", "Refuses to go on when something is missing"]
+    },
+    {
+      "title": "acme-planner",
+      "role": "Agent",
+      "kind": "ai",
+      "items": ["Writes the proposal and its tasks", "Archives the plan at the end", "Writes no code"]
+    },
+    {
+      "title": "acme-developer",
+      "role": "Agent",
+      "kind": "ai",
+      "items": ["Does the approved tasks", "Stops and asks when something is missing"]
+    },
+    {
+      "title": "acme-tester",
+      "role": "Agent",
+      "kind": "ai",
+      "items": ["Writes a test for each scenario", "Doesn't change the code it tests"]
+    },
+    {
+      "title": "acme-reviewer",
+      "role": "Agent",
+      "kind": "ai",
+      "items": ["Compares the plan, the code and the tests", "Gives an opinion: it doesn't edit or approve"]
+    },
+    {
+      "title": "acme-releaser",
+      "role": "Agent",
+      "kind": "ai",
+      "items": ["Sets the version and writes the notes", "Never pushes"]
+    }
+  ],
+  "footer": "agent-kit"
+}

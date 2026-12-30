@@ -9,7 +9,7 @@ decides. It was created from agent-kit's template, and runs on a copy of its eng
 | `.claude/skills/__pack__-flow/SKILL.md` | What the orchestrator does with each phase |
 | `.claude/agents/` | The agents, one file each |
 | `.claude/skills/__pack__-flow/engine/`, `lib/` | The copy of the engine. Don't edit it |
-| `.claude/skills/__pack__-flow/agent-kit-LICENSE.txt` | The engine's license. Keep it |
+| `.claude/skills/__pack__-flow/agent-kit-LICENSE.txt` | agent-kit's license. Keep it |
 | `scripts/sync-engine.mjs` | Updates that copy |
 | `test/` | The pack's tests |
 
@@ -72,5 +72,6 @@ found. If it isn't in `../agent-kit`, set `AGENT_KIT`: the test doesn't know wha
 ## License
 
 The copy of the engine, and the files that came with this pack, are part of agent-kit, under the
-[Apache License 2.0](.claude/skills/__pack__-flow/agent-kit-LICENSE.txt). If you share the pack, keep that file, and say
-which of agent-kit's files you changed. What you write is yours: choose its license.
+[Apache License 2.0](.claude/skills/__pack__-flow/agent-kit-LICENSE.txt). If you share the pack, keep that file and
+the notices, and say in each of agent-kit's files that you change that you changed it. What you write is yours: choose
+its license.
