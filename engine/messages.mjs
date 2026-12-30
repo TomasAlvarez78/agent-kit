@@ -148,6 +148,10 @@ export const TEXTS = {
     es: 'fases fuera del carril en el historial: {phases} (cambio de carril registrado?)',
     en: 'phases outside the lane in the history: {phases} (was a lane change recorded?)',
   },
+  'audit.notChecked': {
+    es: 'la revisión no es completa (archivos congelados y evidencias que dependen de los archivos cambiados): se cerró antes de que `close` registrara esos datos. Para revisarlo todo, correr audit en la rama {branch}',
+    en: 'this check is not complete (frozen files, and evidence that depends on changed files): the change was closed before `close` recorded that. To check everything, run audit on branch {branch}',
+  },
   'audit.expired': { es: 'excepciones vencidas: {rules}', en: 'expired exceptions: {rules}' },
 
   // ---------- evidence.mjs
