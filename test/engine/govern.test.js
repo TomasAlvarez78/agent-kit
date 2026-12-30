@@ -580,6 +580,12 @@ test('closed: uncommitted edit on the base branch', (t) => {
   assert.equal(refusal(audit()).issues.length, 2);
 });
 
+test('closed: uncommitted rename on the base branch', (t) => {
+  const { audit, run } = closed(t, { merge: true });
+  assert.equal(run('git', ['mv', 'src/app.js', 'openspec/moved.js']).status, 0);
+  assert.deepEqual(refusal(audit()).issues, APP_CHANGED);
+});
+
 test('closed: older record', (t) => {
   const { dir, audit, edit, run, record } = closed(t, { merge: true });
   const { frozenAtClose, ...older } = record('DEMO-1');

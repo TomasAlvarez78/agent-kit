@@ -57,8 +57,13 @@ for that.
 - **WHEN** a closed change is merged, and a frozen file has an uncommitted edit on the base branch
 - **THEN** `audit` fails and names the file
 
+#### Scenario: Uncommitted rename on the base branch
+- **WHEN** a closed change is merged, and a frozen file is moved on the base branch, uncommitted, to a path in
+  `freeze.allowed`
+- **THEN** `audit` fails and names the old path
+
 #### Scenario: Closed before this was recorded
 - **WHEN** a record closed without that information is audited from another change's branch
 - **THEN** `audit` exits 0, with a note that names the branch to check it from
 
-Tested by: test/engine/govern.test.js "closed: later commit on the base branch", "closed: another change's branch", "closed: its own branch", "closed: uncommitted edit on the base branch", "closed: older record"
+Tested by: test/engine/govern.test.js "closed: later commit on the base branch", "closed: another change's branch", "closed: its own branch", "closed: uncommitted edit on the base branch", "closed: uncommitted rename on the base branch", "closed: older record"

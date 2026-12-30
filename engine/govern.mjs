@@ -349,7 +349,8 @@ export async function run(argv, { workflow }) {
     const b = branch();
     if (b === r.branch) return () => true;
     if (b !== wf.baseBranch && !wf.protectedBranches.includes(b)) return () => false;
-    const uncommitted = [git('diff', '--name-only', 'HEAD'), git('ls-files', '--others', '--exclude-standard')].flatMap((x) => (x || '').split('\n'));
+    // a rename counts as its old path deleted: the new one may be a path the freeze allows
+    const uncommitted = [git('diff', '--name-only', '--no-renames', 'HEAD'), git('ls-files', '--others', '--exclude-standard')].flatMap((x) => (x || '').split('\n'));
     return (f) => uncommitted.includes(f);
   }
   function onlyVersionChanged(f, gate) {
