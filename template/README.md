@@ -67,3 +67,9 @@ npm test
 It copies what the last commit of agent-kit has, from `../agent-kit`, from the folder in the `AGENT_KIT` variable, or
 from the one given with `--kit <folder>`. A test compares the copy with that commit; it is skipped where agent-kit isn't
 found. If it isn't in `../agent-kit`, set `AGENT_KIT`: the test doesn't know what `--kit` said.
+
+## License
+
+The copy of the engine (`engine/` and `lib/`) is part of agent-kit, under the
+[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). If you share this pack, include a copy of that
+license. The rest of the pack is yours: choose its license.

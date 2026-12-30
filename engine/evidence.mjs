@@ -1,3 +1,6 @@
+// Copyright 2026 Tomas Alvarez
+// SPDX-License-Identifier: Apache-2.0
+//
 // Stamps, writes and verifies the evidence agents leave.
 //   evidence.mjs stamp  --project <repo> --agent <agent> [--change <name>]   the stamp of the agent's scope
 //   evidence.mjs write  --project <repo> --change <name> --agent <agent> --file <report.json> [--task <id>] [--overwrite-md]

@@ -1,3 +1,6 @@
+// Copyright 2026 Tomas Alvarez
+// SPDX-License-Identifier: Apache-2.0
+//
 // The board: where each change is in its flow, who works on it, how long each phase takes and what happened.
 // It only reads <stateDir>/ (it never writes to the records).
 //

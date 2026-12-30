@@ -1,3 +1,6 @@
+// Copyright 2026 Tomas Alvarez
+// SPDX-License-Identifier: Apache-2.0
+//
 // Every text the engine shows, once per language. The es texts are the ones the engine had before it moved into the
 // kit, so a pack that speaks Spanish sees the same output. {name} is filled in from the values given; any other brace,
 // like {json,md}, is plain text.

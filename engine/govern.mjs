@@ -1,3 +1,6 @@
+// Copyright 2026 Tomas Alvarez
+// SPDX-License-Identifier: Apache-2.0
+//
 // The state machine. Deterministic: no model decides whether a change moves on.
 // Record: <project>/<stateDir>/governance/<id>.json   ·   Flow: the pack's workflow.json, or <stateDir>/workflow.json
 //
